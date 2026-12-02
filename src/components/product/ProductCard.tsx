@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { formatINR } from "@/lib/format";
+import { srcSetFor } from "@/lib/images";
 import type { ProductWithRelations } from "@/types";
+
+/** Two cards across on phones, four on wide screens */
+const CARD_SIZES = "(min-width: 1024px) 23vw, (min-width: 768px) 31vw, 46vw";
 
 /** Short product-type label for the outlined tag under the name. */
 function typeLabel(p: ProductWithRelations) {
@@ -52,6 +56,8 @@ export function ProductCard({ product, tone = "light" }: { product: ProductWithR
           {first && (
             <img
               src={first.thumb_url ?? first.url}
+              srcSet={srcSetFor(first.thumb_url, [320, 480])}
+              sizes={CARD_SIZES}
               alt={first.alt ?? product.name}
               loading="lazy"
               className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.04]"
@@ -60,9 +66,12 @@ export function ProductCard({ product, tone = "light" }: { product: ProductWithR
           {second && (
             <img
               src={second.thumb_url ?? second.url}
+              srcSet={srcSetFor(second.thumb_url, [320, 480])}
+              sizes={CARD_SIZES}
               alt=""
               loading="lazy"
-              className="absolute inset-0 h-full w-full object-cover opacity-0 transition-opacity duration-500 group-hover:opacity-100"
+              // Shown on hover, so phones don't download it
+              className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity [@media(hover:hover)]:block duration-500 group-hover:opacity-100"
             />
           )}
           <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">

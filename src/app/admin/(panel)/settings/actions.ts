@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/guard";
 import { diffFields, logActivity } from "@/lib/admin/activity";
@@ -72,6 +71,5 @@ export async function saveSettings(_: SettingsState, form: FormData): Promise<Se
   const diff = diffFields(current, data, ["default_stitching_charge", "shipping_kerala_per_item", "shipping_india_per_item", "free_shipping_above", "international_rates", "cod_enabled", "cod_fee", "cod_max_order"]);
   if (Object.keys(diff).length)
     await logActivity(me, { action: "settings.update", entity_type: "settings", summary: `Changed ${Object.keys(diff).map((k) => LABELS[k]).join(", ")}`, diff });
-  revalidatePath("/admin/settings");
   return { ok: Object.keys(diff).length ? "Settings saved." : "No changes to save." };
 }

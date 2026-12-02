@@ -5,6 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type {
   ActivityEntry,
+  Address,
   Category,
   Collection,
   Coupon,
@@ -24,17 +25,23 @@ import { productCode } from "@/lib/admin/productDisplay";
 import type { AdminWithSecret } from "../types";
 import { DEFAULT_HOME, DEFAULT_SIZE_CHART } from "@/lib/content/defaults";
 
-/** A sample customer (the real customer accounts come with the database). */
+/** A customer: someone who ordered (as a guest) and / or made an account. */
 export interface DevCustomer {
   id: string;
   full_name: string;
   email: string;
   phone: string;
   created_at: string;
-  /** Blocked customers can't sign in or check out (enforced by the real login system after the move). */
+  /** Blocked customers can't sign in or check out (checked at sign-in and when an order is placed). */
   is_blocked?: boolean;
   /** Private notes from the shop */
   notes?: string | null;
+  /** Set when the customer made an account (scrypt hash, never sent to the browser). Guests have none. */
+  password_hash?: string | null;
+  /** The customer opened a link sent to this email, so orders placed as a guest with it are shown too. */
+  email_verified_at?: string | null;
+  /** Saved delivery addresses */
+  addresses?: Address[];
 }
 
 /** Everything the local development store holds. Shapes mirror the planned Postgres tables. */
@@ -63,7 +70,7 @@ export interface DevData {
 }
 
 /** Bump when the stored shape changes, so upgrade() runs on stores (and in-memory caches) made before. */
-const STORE_SCHEMA = 3;
+export const STORE_SCHEMA = 3;
 
 /** Fills in tables and fields added after a store file was created, so old files keep working. */
 export function upgrade(d: DevData): DevData {

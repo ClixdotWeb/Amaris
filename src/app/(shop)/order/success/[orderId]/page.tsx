@@ -1,21 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CheckCircle2 } from "lucide-react";
-import { requireUser } from "@/lib/auth";
 import { getOrder } from "@/lib/data/orders";
-import { USE_DASHBOARD_STORE } from "@/lib/data/mode";
+import { emailReady } from "@/lib/notifications/config";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CheckoutSteps } from "@/components/checkout/CheckoutSteps";
 import { OrderSummary } from "@/components/checkout/OrderSummary";
 import { DELIVERY_AFTER_DISPATCH } from "@/config/shop";
 import { formatINR } from "@/lib/format";
 
-export const metadata = { title: "Order placed" };
+export const metadata = { title: "Order placed", robots: { index: false }, referrer: "no-referrer" as const };
 
-export default async function OrderSuccessPage({ params, searchParams }: { params: Promise<{ orderId: string }>; searchParams: Promise<{ buy?: string }> }) {
-  const buyNow = (await searchParams).buy === "now";
-  await requireUser();
-  const order = await getOrder((await params).orderId);
+export default async function OrderSuccessPage({ params, searchParams }: { params: Promise<{ orderId: string }>; searchParams: Promise<{ buy?: string; key?: string }> }) {
+  const { buy, key } = await searchParams;
+  const buyNow = buy === "now";
+  const order = await getOrder((await params).orderId, key);
   if (!order || order.status === "pending_payment") notFound();
   const madeToOrder = order.items.some((i) => i.dispatch_type === "made_to_order");
 
@@ -29,8 +28,10 @@ export default async function OrderSuccessPage({ params, searchParams }: { param
             <CheckCircle2 size={40} strokeWidth={1.2} className="text-success" aria-hidden />
             <h2 className="mt-5 font-display text-4xl leading-tight">Your order is confirmed</h2>
             <p className="mt-3 text-muted">
-              Order <strong className="text-ink">{order.order_number}</strong> · a confirmation has been sent to{" "}
-              <strong className="text-ink">{order.email}</strong>.
+              Order <strong className="text-ink">{order.order_number}</strong> ·{" "}
+              {emailReady() ? "we're emailing a confirmation to " : "please note your order number. We'll use "}
+              <strong className="text-ink">{order.email}</strong>
+              {emailReady() ? "." : " to contact you about it."}
             </p>
             {order.payment_method === "cod" && (
               <p className="mt-4 border border-gold/60 bg-gold-light/30 p-4 text-sm">
@@ -73,11 +74,9 @@ export default async function OrderSuccessPage({ params, searchParams }: { param
               <Link href="/track-order" className="btn-outline">
                 Track an order
               </Link>
-              {!USE_DASHBOARD_STORE && (
-                <Link href={`/account/orders/${order.id}/invoice`} className="btn-outline">
-                  Download invoice
-                </Link>
-              )}
+              <Link href={`/order/invoice/${order.id}${key ? `?key=${encodeURIComponent(key)}` : ""}`} className="btn-outline">
+                Download invoice
+              </Link>
             </div>
           </section>
           <aside className="h-fit lg:sticky lg:top-32">

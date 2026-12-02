@@ -1,7 +1,7 @@
 import type { ProductType } from "@/types";
 
 /**
- * Category list. Mirrors the `categories` table seed (supabase/seed.sql).
+ * Category list. Mirrors the starting categories (src/lib/data/mock.ts).
  * Slugs must match the DB. `productType` decides which purchase options the product page shows.
  */
 export const categories: { slug: string; name: string; productType: ProductType }[] = [

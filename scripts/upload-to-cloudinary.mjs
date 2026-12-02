@@ -33,9 +33,6 @@ const done = fs.existsSync(LOG) ? JSON.parse(fs.readFileSync(LOG, "utf8")) : {};
 
 /** Website pictures (not products). Upload with --site. Keep in sync with src/lib/images.ts (siteImage). */
 const SITE_FILES = [
-  "/Assets/hero/hero-readymade-black-chikankari.jpg",
-  "/Assets/hero/hero-saree-red-banarasi.jpg",
-  "/Assets/hero/hero-suit-yellow-garden.jpg",
   "/Assets/logo-dark.png",
   "/Assets/logo-light.png",
   "/Assets/banner-hq.webp",

@@ -1,7 +1,7 @@
 /**
  * PREVIEW DATA, used until the database is connected.
- * Products come from catalog.json: the boutique's real products (names, prices, sizes, descriptions, photos),
- * taken from the current store. catalog.json keeps the local paths (public/Assets/products/...); the site
+ * Products come from catalog.json: the starting products (names, PLACEHOLDER prices, sizes, descriptions, photos).
+ * Check prices and stock in the dashboard before going live. catalog.json keeps the local paths (public/Assets/products/...); the site
  * serves those photos from Cloudinary via productPhoto() (see src/lib/images.ts).
  */
 import type { Category, ProductImage, ProductType, ProductWithRelations, ShopSettings } from "@/types";
@@ -12,36 +12,36 @@ import catalog from "./catalog.json";
 const CAT: Record<string, { name: string; type: ProductType; photo: string; description: string }> = {
   "unstitched-salwar-suits": {
     name: "Unstitched – Salwar Suits", type: "unstitched",
-    photo: "/Assets/products/unstitched-salwar-suits/handloom-cotton-salwar-suit-sc-11113/01.webp",
+    photo: "/Assets/products/unstitched-salwar-suits/indigo-block-print-salwar-suit/01.jpg",
     description: "Premium suit materials, sold as fabric or stitched to your measurements.",
   },
   "co-ord-sets": {
     name: "Co-ord Sets", type: "ready_made",
-    photo: "/Assets/products/ready-made/cotton-co-ord-set-sc-10677/01.webp",
+    photo: "/Assets/products/co-ord-sets/mustard-block-print-co-ord-set/01.jpg",
     description: "Easy matching sets for every day.",
   },
   "frocks-kurtis": {
-    name: "Frocks & Kurtis – Custom Made", type: "custom_made", photo: "/Assets/placeholders/kurti.jpg", // placeholder (Unsplash) until the client's photos arrive
+    name: "Frocks & Kurtis – Custom Made", type: "custom_made", photo: "/Assets/products/frocks-kurtis/teal-georgette-anarkali-frock/01.jpg",
     description: "Made to order in your size or to your exact measurements.",
   },
   "ready-made": {
     name: "Ready Made", type: "ready_made",
-    photo: "/Assets/products/ready-made/modal-muslin-salwar-set-sc-11090/01.jpg",
+    photo: "/Assets/products/ready-made/mint-chikankari-kurta-set/01.jpg",
     description: "Ready to wear, dispatched within 48 hours.",
   },
   saree: {
     name: "Saree", type: "ready_made",
-    photo: "/Assets/products/saree/pure-banarasi-brocade-saree-sc-8688/01.webp",
+    photo: "/Assets/products/saree/emerald-banarasi-silk-saree/01.jpg",
     description: "Handpicked sarees for festivals, weddings and every day.",
   },
   "home-linen": {
     name: "Home Linen", type: "ready_made",
-    photo: "/Assets/products/linen/bedsheet-01/01.webp",
+    photo: "/Assets/categories/home-linen.jpg",
     description: "Bedsheets and linen for a beautiful home.",
   },
   "running-material": {
     name: "Running Material", type: "running_material",
-    photo: "/Assets/products/running-material/pure-cotton-block-printed-running-fabric-sc-1033-copy/01.jpg",
+    photo: "/Assets/categories/running-material.jpg",
     description: "Fabric sold by the metre. Choose the length you need.",
   },
   "kids-dresses": {

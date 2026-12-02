@@ -4,7 +4,7 @@ import { getProductsByIds, isAvailable } from "@/lib/data/products";
 import { getSettings } from "@/lib/data/settings";
 import { findCoupon } from "@/lib/data/coupons";
 import { couponDiscount } from "@/lib/coupons";
-import { dispatchTypeFor, lineTotal, shippingFeeFor, stitchingChargeFor } from "@/lib/pricing";
+import { dispatchTypeFor, lineTotal, shippingFeeFor, stitchingChargeFor, unitPriceFor } from "@/lib/pricing";
 import type { OrderItem } from "@/types";
 
 export class CheckoutError extends Error {}
@@ -70,9 +70,11 @@ export async function priceCart(input: CheckoutInput) {
     if (!isAvailable(p, { size: size ?? undefined, colour: colour ?? undefined, quantity: line.quantity, lengthMetres: lengthMetres ?? undefined }))
       throw new CheckoutError(`${p.name} does not have enough stock.`);
 
+    // A size / colour with its own price is charged at that price
+    const unitPrice = unitPriceFor(p, { size, colour });
     const t = lineTotal({
       productType: p.product_type,
-      unitPrice: p.price,
+      unitPrice,
       quantity: line.quantity,
       lengthMetres,
       stitching,
@@ -84,7 +86,7 @@ export async function priceCart(input: CheckoutInput) {
       product_name: p.name,
       product_type: p.product_type,
       image_url: image,
-      unit_price: p.price,
+      unit_price: unitPrice,
       quantity: line.quantity,
       length_metres: lengthMetres,
       size,

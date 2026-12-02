@@ -16,7 +16,8 @@ const image = z
   .string()
   .trim()
   .max(600)
-  .refine((v) => !v || /^https:\/\//.test(v), "Photos must be full web addresses starting with https://");
+  // A full address, or one of the site's own pictures (public/Assets, e.g. the built-in hero photos)
+  .refine((v) => !v || /^https:\/\//.test(v) || /^\/Assets\/[\w./-]+$/.test(v), "Photos must be full web addresses starting with https://");
 
 const schema = z.object({
   hero: z

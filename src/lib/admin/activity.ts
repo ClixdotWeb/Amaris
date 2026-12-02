@@ -1,6 +1,6 @@
 import "server-only";
-import { headers } from "next/headers";
 import { db } from "@/lib/db";
+import { clientIp } from "@/lib/clientIp";
 import type { ActivityEntry } from "@/types";
 
 /**
@@ -15,8 +15,7 @@ export async function logActivity(
   },
 ) {
   try {
-    const h = await headers();
-    const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null;
+    const ip = await clientIp();
     await db.activity.log({
       actor_email: actor?.email ?? null,
       action: entry.action,

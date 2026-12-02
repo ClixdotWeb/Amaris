@@ -18,7 +18,7 @@ const accountLinks = [
  * Signed out: quick log-in form + links to sign up / reset password. Signed in: account shortcuts + log out.
  * Closes on outside click, Escape or navigation.
  */
-export function AccountMenu({ email, preview, className = "" }: { email: string | null; preview: boolean; className?: string }) {
+export function AccountMenu({ email, className = "" }: { email: string | null; className?: string }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
   const root = useRef<HTMLDivElement>(null);
@@ -91,7 +91,6 @@ export function AccountMenu({ email, preview, className = "" }: { email: string 
           </>
         ) : (
           <div className="border-t border-sand px-6 pt-5 pb-6">
-            {preview && <p className="mb-4 bg-gold-light/40 p-2.5 text-[11px] leading-relaxed">Preview mode: login works once the database is connected.</p>}
             <AuthForm
               action={login}
               next={path}

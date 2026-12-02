@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/guard";
 import { hashPassword, MIN_PASSWORD } from "@/lib/admin/accounts";
@@ -29,7 +28,6 @@ export async function addAdmin(_: AddAdminState, form: FormData): Promise<AddAdm
   if (!result.ok) return { error: result.error, fieldErrors: { email: result.error } };
 
   await logActivity(me, { action: "admin.add", entity_type: "admin", entity_id: result.id, summary: `Added admin ${email}` });
-  revalidatePath("/admin/users");
   return { ok: `${full_name} can now sign in as an admin.` };
 }
 
@@ -45,6 +43,5 @@ export async function removeAdmin(_: ActionResult, form: FormData): Promise<Acti
   const result = await db.admins.remove(id.data);
   if (!result.ok) return { error: result.error };
   await logActivity(me, { action: "admin.remove", entity_type: "admin", entity_id: id.data, summary: `Removed admin ${target.email}` });
-  revalidatePath("/admin/users");
   return { ok: `${target.email} can no longer sign in.` };
 }

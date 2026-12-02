@@ -1,22 +1,16 @@
 import "server-only";
 import { headerNav, isGroup, type HeaderNavItem, type NavChild } from "@/config/navigation";
 import { categoryPhoto } from "@/lib/data/mock";
-import { USE_DASHBOARD_STORE } from "@/lib/data/mode";
 import { listCategories } from "@/lib/data/products";
 import { db } from "@/lib/db";
 
 /**
  * The header menu, following the dashboard: hidden categories are left out, categories added in the
  * dashboard join the "Collections" dropdown, a category's own cover photo replaces the built-in one,
- * and active dashboard collections are listed too. Without the dashboard store it's the built-in menu.
+ * and active dashboard collections are listed too.
  */
 export async function getShopNav(): Promise<{ nav: HeaderNavItem[]; images: Record<string, string | undefined> }> {
   const images: Record<string, string | undefined> = {};
-  if (!USE_DASHBOARD_STORE) {
-    for (const c of headerNav.filter(isGroup).flatMap((g) => g.children)) images[c.slug] = categoryPhoto(c.slug, 400);
-    return { nav: headerNav, images };
-  }
-
   const [cats, collections] = await Promise.all([listCategories(), db.shop.collections()]);
   const bySlug = new Map(cats.map((c) => [c.slug, c]));
   const used = new Set<string>();

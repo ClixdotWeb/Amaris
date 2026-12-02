@@ -11,6 +11,9 @@ import { SizingSummary } from "@/components/product/SizingSummary";
 import { DispatchNote } from "@/components/product/DispatchNote";
 import { DispatchForm } from "../DispatchForm";
 import { StatusForm } from "../StatusForm";
+import { ConfirmCodButton, OutForDeliveryButton } from "../OrderQuickActions";
+import { NotificationLog } from "@/components/admin/NotificationLog";
+import { notifyStore } from "@/lib/notifications/store";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const order = await db.orders.get((await params).id);
@@ -21,6 +24,8 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
   const order = await db.orders.get((await params).id);
   if (!order) notFound();
   const a = order.shipping_address;
+  // The order page still opens if the message log can't be read
+  const messages = await notifyStore.forOrder(order.id).catch(() => []);
   const itemCount = order.items.reduce((n, i) => n + i.quantity, 0);
   const madeToOrder = order.items.some((i) => i.dispatch_type === "made_to_order");
   const placed = new Date(order.created_at).toLocaleString("en-IN", { day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
@@ -35,6 +40,12 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             <OrderStatusLabel status={order.status} />
             <span>Placed {placed}</span>
             {madeToOrder ? <Badge tone="gold">45–60 days</Badge> : <Badge>48 hours</Badge>}
+            {order.cod_confirmation && (
+              <Badge tone={order.cod_confirmation === "confirmed" ? "success" : order.cod_confirmation === "cancelled" ? "danger" : "warning"}>
+                {order.cod_confirmation === "pending" ? "COD not confirmed yet" : `COD ${order.cod_confirmation}`}
+              </Badge>
+            )}
+            {order.out_for_delivery_at && order.status === "dispatched" && <Badge tone="gold">Out for delivery</Badge>}
             {order.is_international && <Badge tone="maroon">International</Badge>}
           </span>
         }
@@ -92,6 +103,10 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
             </Card>
           )}
 
+          <Card title="Messages" description={order.whatsapp_consent ? "The customer agreed to WhatsApp messages." : "The customer didn't ask for WhatsApp messages."}>
+            <NotificationLog rows={messages} />
+          </Card>
+
           {order.customer_notes && (
             <Card title="Note from the customer">
               <p className="text-sm leading-relaxed">{order.customer_notes}</p>
@@ -130,6 +145,16 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               </p>
             </div>
           </Card>
+          {order.cod_confirmation === "pending" && (order.status === "paid" || order.status === "processing") && (
+            <Card title="Cash on delivery" description="Waiting for the customer to confirm.">
+              <ConfirmCodButton orderId={order.id} />
+            </Card>
+          )}
+          {order.status === "dispatched" && !order.out_for_delivery_at && (
+            <Card title="Delivery" description="Tells the customer on WhatsApp that it arrives today.">
+              <OutForDeliveryButton orderId={order.id} />
+            </Card>
+          )}
           {DISPATCHABLE_STATUSES.includes(order.status) && (
             <Card title="Dispatch">
               <DispatchForm orderId={order.id} international={order.is_international} current={order.consignment_number} />

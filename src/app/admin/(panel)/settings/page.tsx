@@ -9,7 +9,7 @@ export default async function AdminSettingsPage() {
   return (
     <>
       <PageHeader eyebrow="Settings" title="Shop settings" description="Stitching and shipping charges used in the cart and at checkout." />
-      <SettingsForm settings={settings} />
+      <SettingsForm key={JSON.stringify(settings)} settings={settings} />
     </>
   );
 }

@@ -12,7 +12,6 @@ import { Lotus } from "@/components/ui/Lotus";
 
 export const metadata = { title: "Overview" };
 
-const LOW_STOCK = LOW_STOCK_THRESHOLD;
 const SHOW = 8;
 const DAY_MS = 86_400_000;
 
@@ -23,6 +22,7 @@ function greeting(now = new Date()) {
 }
 
 export default async function AdminDashboard() {
+  const LOW_STOCK = (await db.settings.get()).low_stock_threshold ?? LOW_STOCK_THRESHOLD;
   const todayStart = istStartOfToday();
   const weekStart = new Date(new Date(todayStart).getTime() - 6 * DAY_MS).toISOString();
   const lastWeekStart = new Date(new Date(todayStart).getTime() - 13 * DAY_MS).toISOString();
@@ -168,7 +168,7 @@ export default async function AdminDashboard() {
                     </span>
                     <span className="hidden w-32 shrink-0 sm:block" aria-hidden>
                       <span className={`block h-1.5 overflow-hidden rounded-full ${out ? "bg-sale/15" : "bg-sand"}`}>
-                        <span className={`block h-full rounded-full ${out ? "bg-sale" : "bg-warning"}`} style={{ width: `${Math.min(100, (Math.max(0, r.stock) / LOW_STOCK) * 100)}%` }} />
+                        <span className={`block h-full rounded-full ${out ? "bg-sale" : "bg-warning"}`} style={{ width: `${Math.min(100, (Math.max(0, r.stock) / Math.max(1, LOW_STOCK)) * 100)}%` }} />
                       </span>
                       <span className="mt-1.5 block text-[11px] text-muted">
                         {out ? "Restock needed" : `${r.stock}${r.unit === "m" ? " m" : r.stock === 1 ? " piece" : " pieces"} left`}

@@ -54,7 +54,7 @@ export function CartLineItem({ item, readOnly = false }: { item: CartItem; readO
                   <Minus size={12} />
                 </button>
                 <span className="min-w-8 text-center text-sm">{item.quantity}</span>
-                <button type="button" aria-label="Increase" className="px-3 py-2" onClick={() => updateQuantity(item.key, item.quantity + 1)}>
+                <button type="button" aria-label="Increase" disabled={item.quantity >= (item.maxQuantity ?? 50)} className="px-3 py-2 disabled:opacity-30" onClick={() => updateQuantity(item.key, item.quantity + 1)}>
                   <Plus size={12} />
                 </button>
               </div>

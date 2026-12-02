@@ -19,9 +19,9 @@ This file is the project brief for Claude Code. Read it before every task.
 
 ## 2. Tech stack
 - Next.js (App Router) + TypeScript + Tailwind CSS
-- Database + auth + image storage: Supabase (Postgres)
+- Database: Postgres on Coolify; own customer accounts (src/lib/auth.ts); images on Cloudinary
 - Payments: Razorpay (India + international cards)
-- Hosting: Vercel
+- Hosting: Coolify (docs/DEPLOY.md)
 - Currency: INR (₹)
 
 ## 3. Navigation / categories

@@ -1,22 +1,27 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { checkoutSchema } from "@/lib/validation";
 import { CheckoutError, priceCart } from "@/lib/checkout";
 import { getUser } from "@/lib/auth";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
-import { razorpay } from "@/lib/razorpay";
+import { db } from "@/lib/db";
+import { clientIp } from "@/lib/clientIp";
+import { rateLimit } from "@/lib/admin/rateLimit";
+import { CART_COOKIE } from "@/lib/notifications/carts";
+import { indianPhone } from "@/lib/notifications/phone";
+import { ORDERS_COOKIE, ORDERS_COOKIE_DAYS, addToOrdersCookie } from "@/lib/customer/tokens";
 
 /**
- * Step 1 of payment: re-price the cart on the server, save a `pending_payment` order,
- * create the matching Razorpay order, and return what the browser needs to open Checkout.
+ * Saves the order as "awaiting payment": prices, stock, coupon and shipping are worked out again on the server.
+ * Then the customer goes to the payment page (/checkout/pay/[orderId]). Guests and signed-in customers.
  */
 export async function POST(req: Request) {
-  const user = await getUser();
-  if (!user) return NextResponse.json({ error: "Please log in to check out." }, { status: 401 });
+  if (!rateLimit(`order:${await clientIp()}`, 20, 600).ok)
+    return NextResponse.json({ error: "Too many orders. Please wait a few minutes." }, { status: 429 });
 
-  const parsed = checkoutSchema.safeParse(await req.json());
-  if (!parsed.success)
-    return NextResponse.json({ error: "Please check your details.", issues: parsed.error.issues }, { status: 400 });
+  const parsed = checkoutSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Please check your details.", issues: parsed.error.issues }, { status: 400 });
   const input = parsed.data;
+  const user = await getUser();
 
   let priced;
   try {
@@ -25,61 +30,37 @@ export async function POST(req: Request) {
     if (e instanceof CheckoutError) return NextResponse.json({ error: e.message }, { status: 400 });
     throw e;
   }
-
-  const admin = createAdminClient();
-  const { line2, ...addr } = input.address;
-  const shippingAddress = { ...addr, line2: line2 ?? null };
-
-  const { data: order, error } = await admin
-    .from("orders")
-    .insert({
-      user_id: user.id,
-      email: input.email,
-      phone: input.address.phone,
-      shipping_address: shippingAddress,
-      subtotal: priced.subtotal,
-      stitching_total: priced.stitchingTotal,
-      shipping_fee: priced.shippingFee,
-      total: priced.total,
-      // Coupon columns come with the database move (docs/ADMIN_DASHBOARD_PLAN.md §3.4)
-      ...(priced.discount ? { discount: priced.discount, coupon_code: priced.couponCode } : {}),
-      is_international: priced.isInternational,
-      carrier: priced.isInternational ? null : "India Post",
-      policies_accepted_at: new Date().toISOString(),
-      customer_notes: input.customerNotes ?? null,
-    })
-    .select("id, order_number")
-    .single();
-  if (error || !order) return NextResponse.json({ error: "Could not create order." }, { status: 500 });
-
-  const { error: itemsErr } = await admin
-    .from("order_items")
-    .insert(priced.items.map((i) => ({ ...i, order_id: order.id })));
-  if (itemsErr) {
-    await admin.from("orders").delete().eq("id", order.id);
-    return NextResponse.json({ error: "Could not create order." }, { status: 500 });
-  }
-
-  const rzpOrder = await razorpay().orders.create({
-    amount: priced.total, // paise
-    currency: "INR",
-    receipt: order.order_number,
-    notes: { order_id: order.id },
+  const phone = (input.address.country === "IN" && indianPhone(input.address.phone)) || input.address.phone;
+  const address = { ...input.address, phone, line2: input.address.line2 || null };
+  const jar = await cookies();
+  const order = await db.shop.createOrder({
+    customer_id: user?.id ?? null,
+    email: input.email,
+    phone,
+    full_name: input.address.full_name,
+    shipping_address: address,
+    items: priced.items,
+    subtotal: priced.subtotal,
+    stitching_total: priced.stitchingTotal,
+    shipping_fee: priced.shippingFee,
+    discount: priced.discount,
+    coupon_code: priced.couponCode,
+    total: priced.total,
+    is_international: priced.isInternational,
+    customer_notes: input.customerNotes ?? null,
+    whatsapp_consent: input.whatsappConsent === true && !!indianPhone(phone),
+    cart_id: jar.get(CART_COOKIE)?.value.slice(0, 64) ?? null,
   });
-  await admin.from("orders").update({ razorpay_order_id: rzpOrder.id }).eq("id", order.id);
+  if (!order.ok) return NextResponse.json({ error: order.error }, { status: 400 });
+  if (user && input.saveAddress) await db.accounts.saveAddress(user.id, address);
 
-  if (input.saveAddress) {
-    const supabase = await createClient();
-    await supabase.from("addresses").insert({ ...shippingAddress, user_id: user.id });
-  }
-
-  return NextResponse.json({
-    orderId: order.id,
-    orderNumber: order.order_number,
-    razorpayOrderId: rzpOrder.id,
-    amount: priced.total,
-    currency: "INR",
-    keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
-    prefill: { name: input.address.full_name, email: input.email, contact: input.address.phone },
+  // This browser may see the order (payment page, confirmation, invoice)
+  jar.set(ORDERS_COOKIE, await addToOrdersCookie(jar.get(ORDERS_COOKIE)?.value, order.id), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: ORDERS_COOKIE_DAYS * 86_400,
   });
+  return NextResponse.json({ orderId: order.id, orderNumber: order.order_number });
 }

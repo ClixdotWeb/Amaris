@@ -1,5 +1,8 @@
 # Amaris Boutique — Code Structure
 
+> Messages (email, WhatsApp): `src/lib/notifications/` (`index.ts` = what the shop calls, `plan.ts` = who hears about what,
+> `messages.ts` + `templates/` = the texts, `worker.ts` = sending and retries, `inbound.ts` = WhatsApp replies). Tests: `npm test`.
+
 All pages are **unstyled semantic HTML**. Design is applied on top: add classes to the
 existing markup, or replace the JSX, without touching the logic in `lib/`, `config/` or `api/`.
 
@@ -81,7 +84,7 @@ src/
     navigation.ts      Categories + main/footer nav
     shop.ts            Dispatch/delivery text, sizes, MEASUREMENT_FIELDS, notes
   lib/
-    supabase/          client (browser), server (RLS + service-role), middleware (session + route guard)
+    db/                data layer: rules (dev/), Postgres (pg/), store.ts picks one
     data/              products, orders, settings queries
     auth.ts            getUser / requireUser (customers)
     admin/             guard (requireAdmin), session cookie, accounts (scrypt), activity log, rate limit, order status rules, Cloudinary signing
@@ -90,14 +93,10 @@ src/
     checkout.ts        priceCart(): server-side re-pricing + validation per product type
     validation.ts      zod schemas (cart line, sizing, address, checkout)
     razorpay.ts        SDK + signature verification
-    email.ts           Order confirmation + dispatch emails (Resend; logs if no key)
+    notifications/     Email + WhatsApp: queue, templates, sending, replies
     format.ts          formatINR, dates, slugify
   types/index.ts       Domain types
   middleware.ts
-supabase/
-  migrations/0001_init.sql   Tables, enums, RLS, storage bucket, stock function
-  migrations/0003_premium.sql  products.is_premium (Premium collection)
-  seed.sql                   Categories + placeholder settings
 ```
 
 ## Data model
@@ -129,7 +128,6 @@ Money is **integer paise** everywhere (₹1 = 100). Admin forms take ₹ and con
 - Brand tokens: `src/app/globals.css` (`@theme { ... }`)
 - Fonts: `src/app/layout.tsx` (next/font)
 - Logo: `src/components/layout/Header.tsx`
-- `<img>` tags can become `next/image` (add the Supabase host to `images.remotePatterns` in `next.config.ts`)
 - State hooks for styling: `data-status` on order status, `data-dispatch` on dispatch notes, `aria-pressed` on gallery thumbs
 
 ## Open items (waiting on the client)

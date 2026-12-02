@@ -32,7 +32,7 @@ export const pincodeSchema = z.string().regex(/^[1-9][0-9]{5}$/, "Enter a valid 
 export const indianPhoneSchema = z
   .string()
   .transform((s) => s.replace(/[\s-]/g, ""))
-  .pipe(z.string().regex(/^(\+91)?[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"));
+  .pipe(z.string().regex(/^(\+91|91|0)?[6-9]\d{9}$/, "Enter a valid 10-digit mobile number"));
 
 export const addressSchema = z
   .object({
@@ -64,6 +64,8 @@ export const checkoutSchema = z.object({
   acceptedPolicies: z.literal(true),
   confirmedAddress: z.literal(true),
   saveAddress: z.boolean().optional(),
+  /** Order updates by WhatsApp: only when the customer ticks it */
+  whatsappConsent: z.boolean().optional(),
 });
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>;

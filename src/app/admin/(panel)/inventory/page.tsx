@@ -28,6 +28,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const history = sp.view === "history";
   const stock = ["out", "low", "in"].includes(sp.stock ?? "") ? (sp.stock as "out" | "low" | "in") : undefined;
   const page = Math.max(1, Number(sp.page) || 1);
+  const low = (await db.settings.get()).low_stock_threshold ?? LOW_STOCK_THRESHOLD;
   const [categories, result, moves] = await Promise.all([
     db.categories.list(),
     history ? null : db.inventory.list({ q: sp.q, categorySlug: sp.category, stock, page }),
@@ -55,7 +56,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
       {!history && result && (
         <Section
           title="Stock levels"
-          description={`Change a figure with Add, Remove or Set to. Low means ${LOW_STOCK_THRESHOLD} or fewer.`}
+          description={`Change a figure with Add, Remove or Set to. Low means ${low} or fewer.`}
           toolbar={
             <div className="space-y-4">
               <form role="search" className="grid gap-2 md:grid-cols-[minmax(0,1fr)_16rem_auto]">
@@ -108,7 +109,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
                 align: "right",
                 cell: (r) => (
                   <span className="inline-flex items-center gap-2">
-                    {r.stock <= 0 ? <Badge tone="danger">Sold out</Badge> : r.stock <= LOW_STOCK_THRESHOLD ? <Badge tone="warning">Low</Badge> : null}
+                    {r.stock <= 0 ? <Badge tone="danger">Sold out</Badge> : r.stock <= low ? <Badge tone="warning">Low</Badge> : null}
                     <span className="stat-number text-lg">
                       {r.stock}
                       <span className="ml-1 text-xs text-muted">{r.unit === "m" ? "m" : "pcs"}</span>

@@ -1,6 +1,4 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { updateSession } from "@/lib/supabase/middleware";
-import { USE_MOCK } from "@/lib/data/mode";
 import { ADMIN_COOKIE, verifySessionToken } from "@/lib/admin/session";
 
 const isAdminPath = (p: string) => p === "/admin" || p.startsWith("/admin/") || p.startsWith("/api/admin/");
@@ -24,11 +22,9 @@ async function adminGate(request: NextRequest) {
 
 export async function middleware(request: NextRequest) {
   if (isAdminPath(request.nextUrl.pathname)) return adminGate(request);
-  if (USE_MOCK) return NextResponse.next(); // preview mode: no customer login backend
-  return updateSession(request);
+  return NextResponse.next(); // the shop checks the customer's session where it is needed (src/lib/auth.ts)
 }
 
 export const config = {
-  // Skip static files, images and the Razorpay webhook (it has no session and needs the raw body).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|api/webhooks|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  matcher: ["/admin/:path*", "/api/admin/:path*"],
 };

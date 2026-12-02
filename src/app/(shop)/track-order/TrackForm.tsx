@@ -4,14 +4,14 @@ import { trackOrder } from "./actions";
 import { INDIA_POST_TRACKING_URL } from "@/config/shop";
 import { CopyButton } from "@/components/ui/CopyButton";
 
-export function TrackForm() {
+export function TrackForm({ order = "" }: { order?: string }) {
   const [result, action, pending] = useActionState(trackOrder, undefined);
   return (
     <>
       <form action={action} className="space-y-4">
         <label className="block">
           <span className="mb-1.5 block text-xs text-muted">Order number</span>
-          <input name="order_number" placeholder="AMR1001" required />
+          <input name="order_number" placeholder="AMR1001" defaultValue={order} required />
         </label>
         <label className="block">
           <span className="mb-1.5 block text-xs text-muted">Email used for the order</span>

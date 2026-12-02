@@ -1,7 +1,8 @@
 "use client";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { DispatchType, ProductType, Sizing } from "@/types";
 import { lineTotal } from "@/lib/pricing";
+import { saveCart } from "./saveCart";
 
 /**
  * Cart lives in localStorage. Prices here are for DISPLAY only —
@@ -16,6 +17,8 @@ export interface CartItem {
   productType: ProductType;
   unitPrice: number; // paise
   quantity: number;
+  /** In stock when added; checkout checks again */
+  maxQuantity?: number;
   size?: string;
   colour?: string;
   lengthMetres?: number;
@@ -36,6 +39,9 @@ interface CartContextValue {
   clear: () => void;
   ready: boolean;
 }
+
+/** Never more than was in stock, or 50 */
+const cap = (n: number, max?: number) => Math.max(1, Math.min(n, max ?? 50, 50));
 
 const STORAGE_KEY = "amaris_cart_v1";
 const CartContext = createContext<CartContextValue | null>(null);
@@ -62,6 +68,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [items, ready]);
 
+  // Changes are copied to the server for the cart reminder (it keeps nothing unless it knows who the customer is)
+  const last = useRef<CartItem[] | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const before = last.current;
+    last.current = items;
+    if (!before && !items.length) return;
+    const t = setTimeout(() => saveCart(items), 2000);
+    return () => clearTimeout(t);
+  }, [items, ready]);
+
   const value = useMemo<CartContextValue>(() => {
     const totals = items.map((i) => lineTotal(i));
     return {
@@ -76,11 +93,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           const existing = prev.find((p) => p.key === key);
           // Custom-measured items are never merged: each is its own garment
           if (existing && item.sizing?.mode !== "custom")
-            return prev.map((p) => (p.key === key ? { ...p, quantity: p.quantity + item.quantity } : p));
+            return prev.map((p) => (p.key === key ? { ...p, ...item, key, quantity: cap(p.quantity + item.quantity, item.maxQuantity) } : p));
           return [...prev, { ...item, key: existing ? `${key}:${Date.now()}` : key }];
         }),
       updateQuantity: (key, quantity) =>
-        setItems((prev) => prev.map((p) => (p.key === key ? { ...p, quantity: Math.max(1, quantity) } : p))),
+        setItems((prev) => prev.map((p) => (p.key === key ? { ...p, quantity: cap(quantity, p.maxQuantity) } : p))),
       remove: (key) => setItems((prev) => prev.filter((p) => p.key !== key)),
       clear: () => setItems([]),
     };

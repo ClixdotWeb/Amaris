@@ -8,8 +8,8 @@ import { saveBuyNow } from "@/components/checkout/useCheckoutItems";
 import type { SizeChartView } from "./SizeChart";
 import { DispatchNote } from "./DispatchNote";
 import { ColourPicker } from "./ColourPicker";
-import { useProductImage } from "./ProductView";
-import { dispatchTypeFor, lineTotal } from "@/lib/pricing";
+import { useChosenPrice, useProductImage } from "./ProductView";
+import { dispatchTypeFor, lineTotal, matchVariant, unitPriceFor } from "@/lib/pricing";
 import { formatINR } from "@/lib/format";
 import { KIDS_SIZES, STANDARD_SIZES, STITCHING_NOTE } from "@/config/shop";
 import { whatsappLink } from "@/config/site";
@@ -68,15 +68,33 @@ export function AddToCartForm({
   const needsSizing = type === "custom_made" || (type === "unstitched" && stitching);
   const dispatch = dispatchTypeFor(product, { stitching });
 
-  const preview = lineTotal({ productType: type, unitPrice: product.price, quantity, lengthMetres: metres, stitching, stitchingCharge });
+  // A size / colour can have its own price (the server charges the same one)
+  const choice = { size: type === "ready_made" ? size : undefined, colour: colour || undefined };
+  const unitPrice = unitPriceFor(product, choice);
+  const setPrice = useChosenPrice();
+  useEffect(() => setPrice?.(unitPrice), [unitPrice, setPrice]);
 
-  const variantStock = (s: string) => product.variants.find((v) => v.size === s)?.stock_qty;
+
+  // Stock of a size, for the chosen colour when stock is kept per colour
+  const variantStock = (s: string) => {
+    const vs = product.variants.filter((v) => v.size === s && (!v.colour || !colour || v.colour === colour));
+    return vs.length ? vs.reduce((n, v) => n + v.stock_qty, 0) : product.variants.some((v) => v.size) ? 0 : undefined;
+  };
+  const chosen = matchVariant(product.variants, choice);
+  // The most that can be bought of this choice (made-to-order pieces have no limit but 50)
+  const maxQty =
+    product.is_preorder || type === "custom_made" ? 50 : Math.max(1, Math.min(50, Math.floor(chosen ? chosen.stock_qty : product.stock_qty)));
+  const maxMetres = Math.min(100, product.stock_qty);
+
+  const preview = lineTotal({ productType: type, unitPrice, quantity: Math.min(quantity, maxQty), lengthMetres: metres, stitching, stitchingCharge });
   const outOfStock =
-    dispatch === "in_stock" &&
+    type !== "custom_made" &&
     !product.is_preorder &&
     (type === "running_material"
       ? product.stock_qty < minMetres
-      : product.variants.length
+      : chosen
+        ? chosen.stock_qty <= 0
+        : product.variants.length
         ? product.variants.every((v) => v.stock_qty <= 0)
         : product.stock_qty <= 0);
 
@@ -97,8 +115,9 @@ export function AddToCartForm({
       name: product.name,
       image: colourImage?.thumb_url ?? colourImage?.url ?? null,
       productType: type,
-      unitPrice: product.price,
-      quantity: type === "running_material" ? 1 : quantity,
+      unitPrice,
+      quantity: type === "running_material" ? 1 : Math.min(quantity, maxQty),
+      maxQuantity: type === "running_material" ? undefined : maxQty,
       size: type === "ready_made" && size ? size : undefined,
       colour: colours.length ? colour : undefined,
       lengthMetres: type === "running_material" ? metres : undefined,
@@ -203,7 +222,7 @@ export function AddToCartForm({
       {type === "running_material" ? (
         <fieldset>
           <legend>Length</legend>
-          {stepper(metres, setMetres, { min: minMetres, step, suffix: " m" })}
+          {stepper(metres, (n) => setMetres(Math.min(Math.max(minMetres, maxMetres), n)), { min: minMetres, step, suffix: " m" })}
           <p className="mt-2 text-xs text-muted">
             {formatINR(product.price)} per metre · minimum {minMetres} m · {product.stock_qty} m in stock
           </p>
@@ -211,7 +230,7 @@ export function AddToCartForm({
       ) : (
         <fieldset>
           <legend>Quantity</legend>
-          {stepper(quantity, (n) => setQuantity(Math.min(50, Math.max(1, n))), { min: 1, step: 1 })}
+          {stepper(Math.min(quantity, maxQty), (n) => setQuantity(Math.min(maxQty, Math.max(1, n))), { min: 1, step: 1 })}
         </fieldset>
       )}
 

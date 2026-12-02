@@ -1,23 +1,43 @@
 import { NextResponse } from "next/server";
 import { verifyWebhookSignature } from "@/lib/razorpay";
-import { markOrderPaid } from "@/lib/data/orders";
-import { sendOrderConfirmation } from "@/lib/email";
+import { db } from "@/lib/db";
+import { confirmOrder } from "@/lib/payments";
+import { notify } from "@/lib/notifications";
 
 /**
- * Backup path: Razorpay calls this even if the customer closes the browser before
- * /api/checkout/verify runs. Configure in Razorpay Dashboard → Webhooks:
- *   URL: https://<domain>/api/webhooks/razorpay   Events: payment.captured
+ * Backup path: Razorpay calls this even if the customer closes the browser before /api/checkout/verify runs.
+ * Razorpay Dashboard → Webhooks:  https://<domain>/api/webhooks/razorpay   Events: payment.captured, payment.failed
+ * An error (500) makes Razorpay send it again later, so a payment is never lost.
  */
 export async function POST(req: Request) {
   const raw = await req.text();
-  const signature = req.headers.get("x-razorpay-signature") ?? "";
-  if (!verifyWebhookSignature(raw, signature)) return NextResponse.json({ ok: false }, { status: 400 });
+  if (!verifyWebhookSignature(raw, req.headers.get("x-razorpay-signature") ?? "")) return NextResponse.json({ ok: false }, { status: 400 });
 
-  const event = JSON.parse(raw);
+  let event;
+  try {
+    event = JSON.parse(raw);
+  } catch {
+    return NextResponse.json({ ok: false }, { status: 400 });
+  }
   if (event.event === "payment.captured") {
-    const payment = event.payload.payment.entity;
-    const paid = await markOrderPaid(payment.order_id, payment.id);
-    if (paid) await sendOrderConfirmation(paid);
+    const payment = event.payload?.payment?.entity;
+    if (!payment?.order_id || !payment?.id) return NextResponse.json({ ok: true });
+    const order = await db.shop.orderByRazorpayId(payment.order_id);
+    if (!order) {
+      console.error(`[razorpay] payment ${payment.id} for unknown Razorpay order ${payment.order_id}`);
+      return NextResponse.json({ ok: true });
+    }
+    if (order.status === "pending_payment" && (payment.amount !== order.total || payment.currency !== "INR")) {
+      console.error(`[razorpay] payment ${payment.id} does not match ${order.order_number}`);
+      notify.shop(`amount:${payment.id}`, `Check a payment on ${order.order_number}`, `Payment ${payment.id} is for a different amount than the order. The order was not confirmed.`, order.id);
+      return NextResponse.json({ ok: true });
+    }
+    await confirmOrder(order.id, payment.id);
+  } else if (event.event === "payment.failed") {
+    // The customer gets a link to try again (once per order, and only if it is still unpaid a little later)
+    const rid = event.payload?.payment?.entity?.order_id;
+    const order = typeof rid === "string" ? await db.shop.orderByRazorpayId(rid) : null;
+    if (order && (await db.shop.paymentFailed(order.id))) notify.order(order.id);
   }
   return NextResponse.json({ ok: true });
 }

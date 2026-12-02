@@ -10,16 +10,22 @@ export function AuthForm({
   fields,
   submitLabel,
   next,
+  hidden,
 }: {
   action: (s: AuthState, f: FormData) => Promise<AuthState>;
   fields: Field[];
   submitLabel: string;
   next?: string;
+  /** Extra hidden fields */
+  hidden?: Record<string, string>;
 }) {
   const [state, formAction, pending] = useActionState(action, undefined);
   return (
     <form action={formAction} className="space-y-4">
       {next && <input type="hidden" name="next" value={next} />}
+      {Object.entries(hidden ?? {}).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
       {fields.map((f) => (
         <label key={f.name} className="block">
           <span className="mb-1.5 block text-xs text-muted">{f.label}</span>

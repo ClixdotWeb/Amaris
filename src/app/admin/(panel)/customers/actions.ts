@@ -1,5 +1,4 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/guard";
 import { logActivity } from "@/lib/admin/activity";
@@ -14,8 +13,6 @@ export async function setCustomerBlocked(_: ActionResult, form: FormData): Promi
   const c = await db.customers.update(id.data, { is_blocked: block });
   if (!c) return { error: "Customer not found." };
   await logActivity(me, { action: block ? "customer.block" : "customer.unblock", entity_type: "customer", entity_id: c.id, summary: `${block ? "Blocked" : "Unblocked"} ${c.full_name} (${c.email})` });
-  revalidatePath(`/admin/customers/${c.id}`);
-  revalidatePath("/admin/customers");
   return { ok: block ? `${c.full_name} is blocked.` : `${c.full_name} is unblocked.` };
 }
 
@@ -27,6 +24,5 @@ export async function saveCustomerNotes(_: ActionResult, form: FormData): Promis
   const c = await db.customers.update(id.data, { notes });
   if (!c) return { error: "Customer not found." };
   await logActivity(me, { action: "customer.notes", entity_type: "customer", entity_id: c.id, summary: `Updated notes for ${c.full_name}` });
-  revalidatePath(`/admin/customers/${c.id}`);
   return { ok: "Notes saved." };
 }

@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { AuthCard, AuthForm } from "../AuthForm";
 import { login } from "../actions";
-import { USE_MOCK } from "@/lib/data/mode";
 
 export const metadata = { title: "Login" };
 
@@ -9,7 +8,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { next } = await searchParams;
   return (
     <AuthCard title="Welcome back" subtitle="Log in to track orders and check out faster.">
-      {USE_MOCK && <p className="mb-6 bg-gold-light/40 p-3 text-xs">Preview mode: login works once the database is connected.</p>}
       <AuthForm
         action={login}
         next={next}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Package, MapPin, Truck } from "lucide-react";
-import { getProfile, getUser } from "@/lib/auth";
+import { requireUser } from "@/lib/auth";
 import { listMyOrders } from "@/lib/data/orders";
 import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
 import { formatDate, formatINR } from "@/lib/format";
@@ -8,15 +8,14 @@ import { formatDate, formatINR } from "@/lib/format";
 export const metadata = { title: "My Account" };
 
 export default async function AccountPage() {
-  const [user, profile, orders] = await Promise.all([getUser(), getProfile(), listMyOrders()]);
+  const [user, orders] = await Promise.all([requireUser(), listMyOrders()]);
   const recent = orders.slice(0, 3);
 
   return (
     <section className="space-y-10">
       <div>
-        <h2 className="font-display text-3xl">Hello{profile?.full_name ? `, ${profile.full_name}` : ""}</h2>
-        {user?.email && <p className="text-sm text-muted">{user.email}</p>}
-        {profile?.is_admin && <Link href="/admin" className="btn-outline mt-4">Go to admin panel</Link>}
+        <h2 className="font-display text-3xl">Hello{user.full_name ? `, ${user.full_name}` : ""}</h2>
+        <p className="text-sm text-muted">{user.email}</p>
       </div>
 
       <ul data-reveal-stagger className="grid gap-4 sm:grid-cols-3">

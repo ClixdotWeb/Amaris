@@ -1,4 +1,5 @@
 "use client";
+import { srcSetFor } from "@/lib/images";
 import type { ProductImage } from "@/types";
 import { useProductImage } from "./ProductView";
 
@@ -29,7 +30,7 @@ export function ProductGallery({ images, name }: { images: ProductImage[]; name:
       )}
       {/* Desktop: never taller than the window (pinned beside the scrolling details), so the whole outfit stays in view */}
       <div className="group relative aspect-[3/4] flex-1 overflow-hidden bg-cream lg:max-w-[calc((100svh-8rem)*0.75)]">
-        <img src={current.url} alt={current.alt ?? name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
+        <img src={current.url} srcSet={srcSetFor(current.url, [640, 960, 1280])} sizes="(min-width: 1024px) 50vw, 100vw" fetchPriority="high" alt={current.alt ?? name} className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]" />
       </div>
     </div>
   );

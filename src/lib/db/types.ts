@@ -6,6 +6,7 @@
  * Business rules (allowed status changes, prices in paise…) live in src/lib/admin/, not in a backend.
  */
 import type {
+  Address,
   Collection,
   Coupon,
   HomeContent,
@@ -47,7 +48,7 @@ export interface ProductFilters {
 export const PRODUCT_SORTS = ["newest", "oldest", "name", "price_asc", "price_desc", "stock_asc", "stock_desc"] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
-/** Products at or below this many pieces count as low stock (dashboard, filters, stock bars). */
+/** Low stock when the shop hasn't set its own figure (ShopSettings.low_stock_threshold). */
 export const LOW_STOCK_THRESHOLD = 3;
 
 /** One stock line in the form: size "" = no size, colour null = no colour. Money in paise. */
@@ -150,7 +151,7 @@ export interface ActivityFilters {
 }
 
 export type OrderPatch = Partial<
-  Pick<Order, "status" | "admin_notes" | "carrier" | "consignment_number" | "dispatched_at">
+  Pick<Order, "status" | "admin_notes" | "carrier" | "consignment_number" | "dispatched_at" | "out_for_delivery_at">
 >;
 
 /* ───── Inventory ───── */
@@ -241,6 +242,8 @@ export interface SalesReport {
 /* ───── Shop (what the storefront reads) ───── */
 /** An order placed at checkout, already priced by priceCart (src/lib/checkout.ts). */
 export interface NewShopOrder {
+  /** Signed-in customer, or null for a guest */
+  customer_id: string | null;
   email: string;
   phone: string;
   full_name: string;
@@ -254,7 +257,42 @@ export interface NewShopOrder {
   total: number;
   is_international: boolean;
   customer_notes: string | null;
+  whatsapp_consent: boolean;
+  cart_id: string | null;
 }
+export type CreateOrderResult = { ok: true; id: string; order_number: string } | { ok: false; error: string };
+
+/**
+ * paid            this call confirmed the order. `short` lists items sold without enough stock (online payments only:
+ *                 the money was already taken, so the order is kept and the shop is told)
+ * already         it was confirmed before (the same payment reported twice)
+ * out_of_stock    cash on delivery refused: an item sold out meanwhile
+ * attention       money arrived for an order that is cancelled or already paid another way; noted on the order
+ */
+export type PayResult =
+  | { status: "paid"; order: OrderWithItems; short: string[] }
+  | { status: "already"; order: OrderWithItems }
+  | { status: "attention"; order: OrderWithItems; first: boolean }
+  | { status: "out_of_stock"; error: string }
+  | { status: "not_found" };
+
+export type CodReplyResult =
+  /** too_late: the answer is noted but the order is already being prepared or sent, so the shop decides */
+  | { status: "confirmed" | "cancelled" | "already" | "too_late"; order: OrderWithItems }
+  | { status: "not_found" };
+
+/** A customer account as the shop sees it. password_hash is for checking a sign-in only. */
+export interface CustomerAccount {
+  id: string;
+  email: string;
+  full_name: string;
+  phone: string;
+  is_blocked: boolean;
+  email_verified_at: string | null;
+  password_hash: string | null;
+  addresses: Address[];
+}
+
 export interface ShopProductFilter {
   categorySlug?: string;
   query?: string;
@@ -281,6 +319,8 @@ export interface AdminDb {
   inventory: {
     list(f: StockFilters): Promise<Page<StockRow>>;
     adjust(a: StockAdjust, actor: string | null): Promise<{ ok: true; stock: number; movement: StockMovement } | { ok: false; error: string }>;
+    /** Stock lines this order's sale took to or below the threshold. */
+    lowAfterSale(orderId: string, threshold: number): Promise<StockMovement[]>;
     history(f: { productId?: string; page?: number; pageSize?: number }): Promise<Page<StockMovement>>;
   };
   collections: {
@@ -339,9 +379,34 @@ export interface AdminDb {
     reviewsFor(productId: string): Promise<Review[]>;
     addReview(r: Pick<Review, "product_id" | "name" | "rating" | "title" | "body">): Promise<void>;
     /** Saves an order waiting for payment (customer found by email, or added). */
-    createOrder(o: NewShopOrder): Promise<{ id: string; order_number: string }>;
+    createOrder(o: NewShopOrder): Promise<CreateOrderResult>;
     /** Pending → paid once: takes the items out of stock, records the stock change, counts the coupon. */
-    payOrder(id: string, paymentRef: string, cod?: { fee: number }): Promise<OrderWithItems | null>;
+    payOrder(id: string, paymentRef: string, cod?: { fee: number }): Promise<PayResult>;
+    /** Notes a failed payment on an unpaid order (once). */
+    paymentFailed(id: string): Promise<OrderWithItems | null>;
+    /** The customer's (or the shop's) answer to "confirm your cash on delivery order". No: cancels and restocks if not packed yet. */
+    codReply(id: string, yes: boolean): Promise<CodReplyResult>;
+    /** Unanswered cash on delivery orders with this phone (+91…), newest first. */
+    codPendingByPhone(phone: string): Promise<OrderWithItems[]>;
+    /** The Razorpay order the customer is paying with (kept so a second try uses the same one). */
+    setRazorpayOrder(id: string, razorpayOrderId: string): Promise<void>;
+    orderByRazorpayId(razorpayOrderId: string): Promise<OrderWithItems | null>;
+    orderByNumber(orderNumber: string): Promise<OrderWithItems | null>;
+    /** A customer's own orders, newest first (guest orders only when their email is confirmed). */
+    ordersOf(customerId: string): Promise<OrderWithItems[]>;
+  };
+  /** Customer accounts in the shop. */
+  accounts: {
+    byId(id: string): Promise<CustomerAccount | null>;
+    byEmail(email: string): Promise<CustomerAccount | null>;
+    /** New account. Refused when the email already has one; a guest with this email gets a password. */
+    create(a: { email: string; full_name: string; phone: string; password_hash: string }): Promise<SaveResult>;
+    markVerified(id: string): Promise<void>;
+    /** New password from an emailed link: the link also proves the email is theirs. */
+    resetPassword(id: string, password_hash: string): Promise<void>;
+    saveAddress(customerId: string, a: Omit<Address, "id" | "user_id" | "is_default">): Promise<{ ok: true } | { ok: false; error: string }>;
+    removeAddress(customerId: string, addressId: string): Promise<void>;
+    setDefaultAddress(customerId: string, addressId: string): Promise<void>;
   };
   products: {
     list(f: ProductFilters): Promise<Page<ProductWithRelations>>;
@@ -373,6 +438,8 @@ export interface AdminDb {
     createdSince(iso: string): Promise<OrderWithItems[]>;
     countByStatus(statuses: OrderStatus[]): Promise<number>;
     update(id: string, patch: OrderPatch): Promise<OrderWithItems | null>;
+    /** Orders something happened to since this time (for messages that were missed). */
+    withEventsSince(iso: string): Promise<OrderWithItems[]>;
     /** Puts the order's stock back. Does nothing (returns false) if it was already done. */
     restoreStock(id: string): Promise<boolean>;
   };

@@ -363,6 +363,8 @@ function SlideMedia({ slide, active, mobile }: { slide: EditorialSlide; active: 
   const [failed, setFailed] = useState(false);
   const src = mobile ? slide.videoMobile ?? slide.video : slide.video;
   const poster = mobile && slide.posterMobile ? slide.posterMobile : slide.poster;
+  // The phone crop is already framed on the people; the focus point is for the wide photo
+  const position = mobile && slide.posterMobile ? "50% 50%" : slide.posterPosition;
 
   useEffect(() => {
     const v = ref.current;
@@ -385,7 +387,7 @@ function SlideMedia({ slide, active, mobile }: { slide: EditorialSlide; active: 
         preload="auto"
         onError={() => setFailed(true)}
         className="h-full w-full object-cover"
-        style={{ objectPosition: slide.posterPosition ?? "50% 40%" }}
+        style={{ objectPosition: position ?? "50% 40%" }}
       />
     );
   }
@@ -416,9 +418,10 @@ function SlideMedia({ slide, active, mobile }: { slide: EditorialSlide; active: 
   return (
     <img
       src={poster}
+      fetchPriority={active ? "high" : "auto"}
       alt=""
       className={`h-full w-full object-cover ${active ? "animate-settle motion-reduce:animate-none" : ""}`}
-      style={{ objectPosition: slide.posterPosition ?? "50% 40%" }}
+      style={{ objectPosition: position ?? "50% 40%" }}
     />
   );
 }

@@ -51,9 +51,21 @@ export function OrderDetail({ order }: { order: OrderWithItems }) {
               <dd>{formatINR(order.stitching_total)}</dd>
             </>
           )}
+          {(order.discount ?? 0) > 0 && (
+            <>
+              <dt>Discount{order.coupon_code ? ` (${order.coupon_code})` : ""}</dt>
+              <dd>−{formatINR(order.discount!)}</dd>
+            </>
+          )}
           <dt>Shipping</dt>
           <dd>{order.shipping_fee ? formatINR(order.shipping_fee) : "Free"}</dd>
-          <dt>Total</dt>
+          {(order.cod_fee ?? 0) > 0 && (
+            <>
+              <dt>Cash on delivery charge</dt>
+              <dd>{formatINR(order.cod_fee!)}</dd>
+            </>
+          )}
+          <dt>{order.payment_method === "cod" ? "Total (cash on delivery)" : "Total"}</dt>
           <dd>{formatINR(order.total)}</dd>
         </dl>
       </section>
@@ -79,7 +91,7 @@ export function OrderDetail({ order }: { order: OrderWithItems }) {
         </section>
       )}
 
-      <Link href={`/account/orders/${order.id}/invoice`}>View invoice</Link>
+      <Link href={`/order/invoice/${order.id}`}>View invoice</Link>
     </article>
   );
 }

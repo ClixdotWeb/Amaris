@@ -1,9 +1,48 @@
 import type { NextConfig } from "next";
 
+const prod = process.env.NODE_ENV === "production";
+const cloudinary = "https://res.cloudinary.com https://api.cloudinary.com";
+const razorpay = "https://*.razorpay.com";
+
+// Next.js and the theme use small inline scripts and styles, so 'unsafe-inline' stays; everything else is listed.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"} ${razorpay}`,
+  "style-src 'self' 'unsafe-inline'",
+  `img-src 'self' data: blob: https://res.cloudinary.com ${razorpay}`,
+  "media-src 'self' https://res.cloudinary.com",
+  "font-src 'self' data:",
+  `connect-src 'self' ${cloudinary} ${razorpay}${prod ? "" : " ws:"}`,
+  `frame-src ${razorpay} https://www.google.com https://maps.google.com`,
+  "object-src 'none'",
+  "base-uri 'self'",
+  `form-action 'self' ${razorpay}`,
+  "frame-ancestors 'self'",
+].join("; ");
+
 // Admin photos upload straight from the browser to Cloudinary, so Server Actions keep the default 1 MB body limit.
 const nextConfig: NextConfig = {
   // npm run preview builds into its own folder so it never disturbs the running dev server
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // The Docker image runs only the files the server needs
+  output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: csp },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // Browsers ignore this on plain http, so it only takes effect on the live https site
+          ...(prod ? [{ key: "Strict-Transport-Security", value: "max-age=31536000" }] : []),
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;

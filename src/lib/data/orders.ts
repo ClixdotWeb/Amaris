@@ -1,67 +1,30 @@
 import "server-only";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
-import type { OrderStatus, OrderWithItems } from "@/types";
-import { USE_DASHBOARD_STORE, USE_MOCK } from "./mode";
+import { cookies } from "next/headers";
 import { db } from "@/lib/db";
+import { getUser } from "@/lib/auth";
+import { ORDERS_COOKIE, readOrdersCookie, validOrderKey } from "@/lib/customer/tokens";
+import type { OrderWithItems } from "@/types";
 
-const ORDER_SELECT = "*, items:order_items(*)";
-
-/** Current user's orders (RLS limits to own rows). */
+/** The signed-in customer's orders. */
 export async function listMyOrders(): Promise<OrderWithItems[]> {
-  if (USE_MOCK) return [];
-  const supabase = await createClient();
-  const { data } = await supabase
-    .from("orders")
-    .select(ORDER_SELECT)
-    .neq("status", "pending_payment")
-    .order("created_at", { ascending: false });
-  return (data ?? []) as OrderWithItems[];
-}
-
-/** One order, visible to its owner or an admin (RLS). */
-export async function getOrder(id: string): Promise<OrderWithItems | null> {
-  if (USE_DASHBOARD_STORE) return /^[0-9a-f-]{36}$/.test(id) ? db.orders.get(id) : null;
-  if (USE_MOCK) return null;
-  const supabase = await createClient();
-  const { data } = await supabase.from("orders").select(ORDER_SELECT).eq("id", id).maybeSingle();
-  return data as OrderWithItems | null;
-}
-
-/** Admin list. */
-export async function listOrders(status?: OrderStatus): Promise<OrderWithItems[]> {
-  if (USE_MOCK) return [];
-  const supabase = await createClient();
-  let q = supabase.from("orders").select(ORDER_SELECT).order("created_at", { ascending: false }).limit(100);
-  if (status) q = q.eq("status", status);
-  const { data } = await q;
-  return (data ?? []) as OrderWithItems[];
-}
-
-/** Service-role fetch for payment verification / webhooks. */
-export async function getOrderByRazorpayId(razorpayOrderId: string): Promise<OrderWithItems | null> {
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("orders")
-    .select(ORDER_SELECT)
-    .eq("razorpay_order_id", razorpayOrderId)
-    .maybeSingle();
-  return data as OrderWithItems | null;
+  const user = await getUser();
+  return user ? db.shop.ordersOf(user.id) : [];
 }
 
 /**
- * Marks an order paid exactly once (idempotent — both the browser callback and the
- * webhook may call this). Returns the order if THIS call flipped it to paid.
+ * One order, only for the person it belongs to:
+ *   - the signed-in customer who placed it (or a guest order once their email is confirmed), or
+ *   - the browser it was placed from (signed cookie), or
+ *   - the link in the order email (signed key).
+ * Anyone else gets null, so the page shows "not found".
  */
-export async function markOrderPaid(razorpayOrderId: string, paymentId: string) {
-  const admin = createAdminClient();
-  const { data } = await admin
-    .from("orders")
-    .update({ status: "paid", razorpay_payment_id: paymentId })
-    .eq("razorpay_order_id", razorpayOrderId)
-    .eq("status", "pending_payment")
-    .select(ORDER_SELECT)
-    .maybeSingle();
-  if (!data) return null;
-  await admin.rpc("decrement_stock_for_order", { p_order_id: data.id });
-  return data as OrderWithItems;
+export async function getOrder(id: string, key?: string): Promise<OrderWithItems | null> {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const order = await db.orders.get(id);
+  if (!order) return null;
+  if (key && (await validOrderKey(id, key))) return order;
+  if ((await readOrdersCookie((await cookies()).get(ORDERS_COOKIE)?.value)).includes(id)) return order;
+  const user = await getUser();
+  if (user && order.user_id === user.id && (order.by_account || user.email_verified_at)) return order;
+  return null;
 }

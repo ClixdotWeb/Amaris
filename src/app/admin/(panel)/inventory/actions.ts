@@ -1,9 +1,9 @@
 "use server";
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/admin/guard";
 import { logActivity } from "@/lib/admin/activity";
 import { db } from "@/lib/db";
+import { notify } from "@/lib/notifications";
 
 export type AdjustState = { ok?: string; error?: string; stock?: number } | undefined;
 
@@ -36,13 +36,12 @@ export async function adjustStock(_: AdjustState, form: FormData): Promise<Adjus
   );
   if (!res.ok) return { error: res.error };
   const m = res.movement;
+  notify.stock(m);
   await logActivity(me, {
     action: "inventory.adjust",
     entity_type: "inventory",
     entity_id: m.product_id,
     summary: `${m.product_name}${m.label ? ` (${m.label})` : ""}: stock ${m.change > 0 ? "+" : ""}${m.change} → ${m.stock_after} (${m.reason})`,
   });
-  revalidatePath("/admin/inventory");
-  revalidatePath("/admin");
   return { ok: `Stock is now ${res.stock}.`, stock: res.stock };
 }

@@ -1,8 +1,7 @@
 "use server";
-import { headers } from "next/headers";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { USE_DASHBOARD_STORE } from "@/lib/data/mode";
+import { clientIp } from "@/lib/clientIp";
 import { rateLimit } from "@/lib/admin/rateLimit";
 
 export type ReviewState = { ok?: string; error?: string } | undefined;
@@ -19,11 +18,9 @@ const schema = z.object({
 
 /** A customer's review. It's saved as "pending" and only shows once the shop approves it in the dashboard. */
 export async function submitReview(_: ReviewState, form: FormData): Promise<ReviewState> {
-  if (!USE_DASHBOARD_STORE) return { error: "Reviews open when the shop goes live." };
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = await clientIp();
   const limit = rateLimit(`review:${ip}`, 5, 3600);
   if (!limit.ok) return { error: "Thanks! You've sent several reviews already. Please try again later." };
   const { product_id, name, rating, title, body } = parsed.data;

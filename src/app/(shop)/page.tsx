@@ -1,4 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+import { site } from "@/config/site";
+import { DEFAULT_HOME } from "@/lib/content/defaults";
+import { JsonLd } from "@/components/JsonLd";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 import { listProducts } from "@/lib/data/products";
 import { getHomeContent, listCollections } from "@/lib/data/content";
@@ -20,11 +24,17 @@ const publicFile = (p: string) => (fs.existsSync(path.join(process.cwd(), "publi
 /**
  * Editorial hero slides. Drop videos into public/videos/ with these names and they are used automatically:
  * hero-ready.mp4 / hero-ready-mobile.mp4 (9:16), hero-saree(.mp4|-mobile.mp4), hero-stitching(.mp4|-mobile.mp4).
- * Without a video, slides show the boutique's campaign photos (amaris/site/hero on Cloudinary).
+ * Without a video, slides show the photos chosen in the dashboard (built-in: amaris/site/hero on Cloudinary).
  */
+/** A Cloudinary photo cropped to a phone screen around its subject; other addresses get none. */
+function mobileCrop(url: string) {
+  const m = url.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?:[^/]*\/)?(amaris\/.+)$/);
+  return m ? `${m[1]}f_auto,q_auto,c_fill,g_auto,ar_9:16,w_900/${m[2]}` : undefined;
+}
+
 function heroSlides(hero: HomeContent["hero"]): EditorialSlide[] {
   // Text, links and photos come from the dashboard (Homepage); videos are files in public/videos
-  const videos = ["ready", "saree", "stitching"];
+  const videos = ["saree", "ready", "stitching"];
   return hero.map((h, i) => ({
     left: h.left,
     right: h.right,
@@ -34,6 +44,8 @@ function heroSlides(hero: HomeContent["hero"]): EditorialSlide[] {
     poster: h.image_url,
     // Focus point set in the dashboard, so a new photo stays framed on wide and tall screens
     posterPosition: h.position,
+    // Phones: a tall crop of the same Cloudinary photo, framed on the people (g_auto)
+    posterMobile: mobileCrop(h.image_url),
     video: videos[i] ? publicFile(`/videos/hero-${videos[i]}.mp4`) : undefined,
     videoMobile: videos[i] ? publicFile(`/videos/hero-${videos[i]}-mobile.mp4`) : undefined,
   }));
@@ -50,6 +62,8 @@ function Rail({ products, href, tone = "light" }: { products: ProductWithRelatio
     </ProductRail>
   );
 }
+
+export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: { type: "website", siteName: site.name, title: site.name, url: "/", images: [DEFAULT_HOME.hero[0].image_url] } };
 
 export default async function HomePage() {
   const [content, collections, newArrivals, suits, sarees, deals] = await Promise.all([
@@ -69,6 +83,19 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "ClothingStore",
+          name: site.name,
+          url: site.url,
+          telephone: site.phones[0],
+          email: site.emails[0],
+          address: { "@type": "PostalAddress", streetAddress: site.address.lines.join(", "), addressRegion: site.address.state, addressCountry: "IN" },
+          openingHours: "Mo-Sa 10:00-17:00",
+          sameAs: site.instagram.map((i) => i.url),
+        }}
+      />
       {/* Editorial video hero. Opens straight on slide 1 (no logo-reveal intro). */}
       <HeroEditorial
         slides={heroSlides(content.hero)}

@@ -1,5 +1,5 @@
 import "server-only";
-import type { OrderWithItems, Product, ProductStatus, ProductVariant, ProductWithRelations } from "@/types";
+import type { Order, OrderEventType, OrderWithItems, Product, ProductStatus, ProductVariant, ProductWithRelations } from "@/types";
 import type { Page } from "../types";
 import type { DevData } from "./store";
 
@@ -36,6 +36,13 @@ export function withRelations(d: DevData, id: string): ProductWithRelations | nu
     images: d.images.filter((i) => i.product_id === id).sort((a, b) => a.sort_order - b.sort_order),
     variants: d.variants.filter((v) => v.product_id === id),
   };
+}
+
+/** Adds to the order's history; the same thing (type + ref) is only noted once. */
+export function addEvent(o: Order, type: OrderEventType, ref?: string) {
+  o.events ??= [];
+  if (o.events.some((e) => e.type === type && e.ref === ref)) return;
+  o.events.push({ type, at: new Date().toISOString(), ...(ref ? { ref } : {}) });
 }
 
 export function orderWithItems(d: DevData, id: string): OrderWithItems | null {

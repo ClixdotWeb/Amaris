@@ -6,8 +6,8 @@ const TONE = { ok: "bg-success", low: "bg-warning", out: "bg-sale" } as const;
 const FULL = 10;
 
 /** Stock as a small coloured bar: green in stock, amber low, red sold out. Sizes listed underneath. */
-export function StockBar({ product }: { product: ProductWithRelations }) {
-  const level = stockLevel(product);
+export function StockBar({ product, low }: { product: ProductWithRelations; low?: number }) {
+  const level = stockLevel(product, low);
   if (level.kind === "made_to_order") return <span className="text-xs text-muted">Made to order</span>;
 
   const label = level.kind === "out" ? "Sold out" : `${level.qty} ${level.unit === "m" ? "m" : level.qty === 1 ? "pc" : "pcs"}`;

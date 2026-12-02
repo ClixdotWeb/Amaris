@@ -1,18 +1,13 @@
-import { createClient } from "@/lib/supabase/server";
-import { USE_MOCK } from "@/lib/data/mode";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { deleteAddress, setDefaultAddress } from "./actions";
 import { AddressForm } from "./AddressForm";
-import type { Address } from "@/types";
 
 export const metadata = { title: "Addresses" };
 
 export default async function AddressesPage() {
-  let addresses: Address[] = [];
-  if (!USE_MOCK) {
-    const supabase = await createClient();
-    const { data } = await supabase.from("addresses").select("*").order("created_at");
-    addresses = (data ?? []) as Address[];
-  }
+  const user = await requireUser("/account/addresses");
+  const addresses = (await db.accounts.byId(user.id))?.addresses ?? [];
 
   return (
     <section className="space-y-10">

@@ -1,5 +1,5 @@
 /**
- * Domain types. Mirror supabase/migrations/0001_init.sql.
+ * Domain types. Each is stored as one JSON row (src/lib/db/).
  * All money is stored as integer paise (₹1 = 100 paise) to avoid float errors.
  */
 
@@ -187,8 +187,25 @@ export interface Order {
   /** Coupon discount on the items (paise) and its code */
   discount?: number;
   coupon_code?: string | null;
+  /** Ticked at checkout: order updates by WhatsApp */
+  whatsapp_consent?: boolean;
+  whatsapp_consent_at?: string | null;
+  /** The saved cart it came from (cart reminders) */
+  cart_id?: string | null;
+  /** Cash on delivery: has the customer confirmed (WhatsApp reply, or marked by the shop)? */
+  cod_confirmation?: "pending" | "confirmed" | "cancelled";
+  cod_confirmed_at?: string | null;
+  out_for_delivery_at?: string | null;
+  /** What happened to the order and when. Messages are sent from this list (src/lib/notifications). */
+  events?: OrderEvent[];
+  /** Placed while signed in to the account (false / missing = as a guest with this email) */
+  by_account?: boolean;
   created_at: string;
 }
+
+export type OrderEventType = "order_paid" | "order_cod" | "cod_confirmed" | "payment_failed" | "shipped" | "out_for_delivery" | "delivered" | "cancelled" | "refunded";
+/** ref: tells two events of one kind apart (a corrected consignment number) */
+export type OrderEvent = { type: OrderEventType; at: string; ref?: string };
 
 export interface OrderItem {
   id: string;
@@ -234,6 +251,11 @@ export interface ShopSettings {
   cod_fee?: number;
   /** Cash on delivery only for orders up to this total (paise); null = no limit */
   cod_max_order?: number | null;
+  /** Where the shop's alerts go (Admin → Notifications). Empty = ADMIN_NOTIFY_EMAIL / no WhatsApp. */
+  admin_email?: string | null;
+  admin_whatsapp?: string | null;
+  /** At or below this many (pieces or metres) counts as low stock */
+  low_stock_threshold?: number;
 }
 
 /* ───────────── Admin dashboard ───────────── */
@@ -279,6 +301,8 @@ export interface StockMovement {
   stock_after: number;
   reason: "restock" | "correction" | "damaged" | "returned" | "sale" | "cancelled";
   note: string | null;
+  /** Sales and cancellations: the order line it belongs to */
+  order_item_id?: string;
   actor_email: string | null;
   created_at: string;
 }

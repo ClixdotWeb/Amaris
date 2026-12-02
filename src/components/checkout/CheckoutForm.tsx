@@ -3,24 +3,18 @@ import { useEffect, useState } from "react";
 import { checkCoupon } from "@/app/(shop)/cart/actions";
 import { DiscountLine } from "@/components/cart/CouponBox";
 import Link from "next/link";
-import Script from "next/script";
 import { useRouter } from "next/navigation";
-import { Lock, Info } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useCheckoutItems } from "./useCheckoutItems";
 import { CartLineItem } from "@/components/cart/CartLineItem";
 import { AddressFields } from "./AddressFields";
 import { formatINR } from "@/lib/format";
 import { shippingFeeFor } from "@/lib/pricing";
 import { CUSTOMS_NOTE, DELIVERY_AFTER_DISPATCH } from "@/config/shop";
-import { site } from "@/config/site";
 import { readCouponCode } from "@/components/cart/CouponBox";
+import { saveCart } from "@/components/cart/saveCart";
+import { indianPhone } from "@/lib/notifications/phone";
 import type { Address, ShippingAddress, ShopSettings } from "@/types";
-
-declare global {
-  interface Window {
-    Razorpay: new (options: Record<string, unknown>) => { open: () => void; on: (e: string, cb: (r: unknown) => void) => void };
-  }
-}
 
 const EMPTY: ShippingAddress = { full_name: "", phone: "", line1: "", line2: "", city: "", state: "", pincode: "", country: "IN" };
 
@@ -40,30 +34,29 @@ export function CheckoutForm({
   email: initialEmail,
   savedAddresses,
   settings,
-  preview = false,
-  testPayments = false,
+  signedIn = false,
   buyNow = false,
 }: {
   email: string;
   savedAddresses: Address[];
   settings: Pick<ShopSettings, "shipping_kerala_per_item" | "shipping_india_per_item" | "free_shipping_above" | "international_rates">;
-  /** Preview mode (no database): everything renders but payment is disabled. */
-  preview?: boolean;
-  /** Development: order saved in the dashboard store, then the test payment page */
-  testPayments?: boolean;
+  /** Signed-in customers can save the address to their account */
+  signedIn?: boolean;
   /** Checking out one item from "Buy now" (the cart is left alone) */
   buyNow?: boolean;
 }) {
   const router = useRouter();
-  const { items, subtotal, stitchingTotal, clear, ready } = useCheckoutItems(buyNow);
+  const { items, subtotal, stitchingTotal, ready } = useCheckoutItems(buyNow);
 
   const first = savedAddresses[0];
   const [address, setAddress] = useState<ShippingAddress>(first ? { ...first, line2: first.line2 ?? "" } : EMPTY);
   const [email, setEmail] = useState(initialEmail);
   const [notes, setNotes] = useState("");
-  const [saveAddress, setSaveAddress] = useState(!first);
+  const [saveAddress, setSaveAddress] = useState<boolean>(signedIn && !first);
   const [confirmedAddress, setConfirmedAddress] = useState(false);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
+  // Never ticked for the customer: they have to agree to WhatsApp messages themselves
+  const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,6 +68,14 @@ export function CheckoutForm({
     if (!code) return setDiscount(null);
     checkCoupon(code, itemsSubtotal).then((r) => setDiscount(r.ok ? { code: r.code!, amount: r.discount, label: r.label } : null));
   }, [itemsSubtotal]);
+
+  const whatsappOk = !!indianPhone(address.phone);
+  // Keeps the cart so one reminder can be sent if the order isn't finished (said under the email field)
+  useEffect(() => {
+    if (!ready || !items.length || (!signedIn && !/^\S+@\S+\.\S+$/.test(email) && !indianPhone(address.phone))) return;
+    const t = setTimeout(() => saveCart(items, { email, phone: address.phone, whatsappConsent }), 1500);
+    return () => clearTimeout(t);
+  }, [ready, items, email, address.phone, whatsappConsent, signedIn]);
 
   if (!ready) return null;
   if (!items.length)
@@ -106,13 +107,9 @@ export function CheckoutForm({
       setError(missing.join(" "));
       return;
     }
-    if (preview) {
-      setError("Preview mode: payments are disabled until the database and Razorpay keys are connected.");
-      return;
-    }
     setBusy(true);
     try {
-      const res = await fetch(testPayments ? "/api/checkout/test-order" : "/api/checkout/create-order", {
+      const res = await fetch("/api/checkout/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -132,41 +129,13 @@ export function CheckoutForm({
           acceptedPolicies,
           confirmedAddress,
           saveAddress,
+          whatsappConsent: whatsappOk && whatsappConsent,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.issues?.[0]?.message ?? data.error ?? "Something went wrong.");
-      if (testPayments) {
-        router.push(`/checkout/pay/${data.orderId}${buyNow ? "?buy=now" : ""}`);
-        return;
-      }
-
-      const rzp = new window.Razorpay({
-        key: data.keyId,
-        order_id: data.razorpayOrderId,
-        amount: data.amount,
-        currency: data.currency,
-        name: site.name,
-        description: `Order ${data.orderNumber}`,
-        prefill: data.prefill,
-        theme: { color: "#6e1f2a" },
-        handler: async (resp: Record<string, string>) => {
-          const v = await fetch("/api/checkout/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(resp),
-          });
-          if (v.ok) {
-            clear();
-            router.push(`/order/success/${data.orderId}`);
-          } else {
-            setError(`Payment received but could not be verified. Please contact us with order ${data.orderNumber}.`);
-          }
-        },
-        modal: { ondismiss: () => setBusy(false) },
-      });
-      rzp.on("payment.failed", () => setError("Payment failed. Please try again."));
-      rzp.open();
+      // Payment (Razorpay or cash on delivery) is the next page
+      router.push(`/checkout/pay/${data.orderId}${buyNow ? "?buy=now" : ""}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
       setBusy(false);
@@ -175,20 +144,12 @@ export function CheckoutForm({
 
   return (
     <form onSubmit={pay} className="grid gap-8 lg:grid-cols-[1fr_420px] lg:gap-12">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
-
       <div className="space-y-6">
-        {preview && (
-          <p className="flex gap-2 border border-gold bg-gold-light/40 p-4 text-sm">
-            <Info size={18} className="shrink-0 text-gold" />
-            Preview mode: you can fill in the form, but payment is disabled until the database and Razorpay are connected.
-          </p>
-        )}
-
         <Step n={1} title="Contact">
           <label>
             <span className="mb-1.5 block text-xs text-muted">Email for order updates</span>
             <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <span className="mt-1.5 block text-xs text-muted">For order updates, and one reminder if you don&apos;t finish your order.</span>
           </label>
         </Step>
 
@@ -217,10 +178,20 @@ export function CheckoutForm({
             countries={Object.keys(settings.international_rates)}
           />
           <div className="mt-5 space-y-4">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
-              Save this address to my account
-            </label>
+            {whatsappOk && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" checked={whatsappConsent} onChange={(e) => setWhatsappConsent(e.target.checked)} className="mt-0.5" />
+                <span>
+                  Send me order updates and cart reminders on WhatsApp ({indianPhone(address.phone)}). Reply STOP any time to stop.
+                </span>
+              </label>
+            )}
+            {signedIn && (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                Save this address to my account
+              </label>
+            )}
             <label>
               <span className="mb-1.5 block text-xs text-muted">Order notes (optional)</span>
               <textarea rows={2} value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
@@ -292,7 +263,7 @@ export function CheckoutForm({
 
           <button type="submit" disabled={busy} className="btn-primary mt-5 w-full">
             <Lock size={14} />
-            {busy ? (testPayments ? "Saving your order…" : "Processing…") : testPayments ? "Continue to payment" : `Pay ${formatINR(total)}`}
+            {busy ? "Saving your order…" : "Continue to payment"}
           </button>
           <p className="mt-3 text-center text-xs text-muted">Secure payment by Razorpay · UPI, cards, net banking</p>
         </section>

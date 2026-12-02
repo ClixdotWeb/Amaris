@@ -3,7 +3,7 @@
  * Code keeps the familiar local paths; cloudImage() turns them into Cloudinary URLs:
  *
  *   /Assets/products/saree/<product>/01.webp  →  amaris/products/saree/<product>/01
- *   /Assets/hero/hero-saree-red-banarasi.jpg  →  amaris/site/hero/hero-saree-red-banarasi
+ *   /Assets/hero/hero-saree-green-banarasi.jpg  →  amaris/site/hero/hero-saree-green-banarasi
  *   /Assets/logo-dark.png                     →  amaris/site/logo-dark
  *
  * Cloudinary resizes on the fly (width) and picks the best format and quality for each browser.
@@ -25,6 +25,17 @@ export function cloudImage(localPath: string, width?: number) {
 export function cloudinaryUrl(publicId: string, width?: number) {
   const size = width ? `,c_limit,w_${width}` : "";
   return `https://res.cloudinary.com/${CLOUD}/image/upload/f_auto,q_auto${size}/${publicId}`;
+}
+
+/**
+ * Smaller copies of a Cloudinary picture for phones (srcSet). Only for our own sized addresses ("…,c_limit,w_640/…");
+ * any other address returns undefined and the plain src is used.
+ */
+export function srcSetFor(url: string | null | undefined, widths: number[]) {
+  const m = url?.match(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/[^/]*c_limit,w_)(\d+)(\/.*)$/);
+  if (!m) return undefined;
+  const max = Number(m[2]);
+  return [...widths.filter((w) => w < max), max].map((w) => `${m[1]}${w}${m[3]} ${w}w`).join(", ");
 }
 
 /** Product photos (same function; named for readability). */

@@ -1,5 +1,5 @@
 "use server";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ADMIN_COOKIE, ADMIN_SESSION_HOURS, createSessionToken, sessionConfigured } from "@/lib/admin/session";
@@ -8,6 +8,7 @@ import { getAdmin } from "@/lib/admin/guard";
 import { logActivity } from "@/lib/admin/activity";
 import { clearFailures, isBlocked, recordFailure } from "@/lib/admin/rateLimit";
 
+import { clientIp } from "@/lib/clientIp";
 import { db } from "@/lib/db";
 
 /** Wrong passwords allowed per 15 minutes from one connection; successful sign-ins don't count. */
@@ -27,9 +28,9 @@ const safeNext = (n?: string) => (n && n.startsWith("/admin") && !n.startsWith("
 
 export async function adminLogin(_: LoginState, form: FormData): Promise<LoginState> {
   if (!sessionConfigured() || !(await adminLoginConfigured()))
-    return { error: "Admin sign-in isn't set up yet. See docs/ADMIN_SETUP.md." };
+    return { error: "Admin sign-in isn't set up yet. Set ADMIN_EMAIL, ADMIN_PASSWORD (at least 10 characters) and ADMIN_SESSION_SECRET (see docs/DEPLOY.md)." };
 
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = await clientIp();
   const key = `admin-login:${ip}`;
   const blocked = isBlocked(key, MAX_FAILURES);
   if (!blocked.ok) {

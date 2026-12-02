@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, X, XCircle } from "lucide-react";
 
@@ -57,14 +57,26 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Shows a toast when a form action's state changes ({ ok } → success, { error } → error). */
+/**
+ * Shows a toast when a form action's state changes ({ ok } → success, { error } → error), then loads the page's new data.
+ * The refresh happens here and not in the action (revalidatePath): on long pages React could leave the button on "Saving…".
+ */
 export function useActionToast(state: { ok?: boolean | string; error?: string } | undefined) {
   const toast = useToast();
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
   useEffect(() => {
     if (!state) return;
     if (state.error) toast(state.error, "error");
     else if (state.ok) toast(typeof state.ok === "string" ? state.ok : "Saved.");
-  }, [state, toast]);
+    startRefresh(() => router.refresh());
+  }, [state, toast, router]);
+  // A refresh that doesn't finish is asked for again
+  useEffect(() => {
+    if (!refreshing) return;
+    const t = setInterval(() => router.refresh(), 2500);
+    return () => clearInterval(t);
+  }, [refreshing, router]);
 }
 
 /**

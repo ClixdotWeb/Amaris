@@ -16,9 +16,9 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
     <main className="admin-area grid min-h-screen lg:grid-cols-[1.1fr_1fr]">
       <div className="relative hidden overflow-hidden bg-maroon-dark lg:block">
         <img
-          src={cloudImage("/Assets/hero/hero-saree-red-banarasi.jpg", PHOTO_WIDE)}
+          src={cloudImage("/Assets/hero/hero-saree-green-banarasi.jpg", PHOTO_WIDE)}
           alt=""
-          className="absolute inset-0 h-full w-full object-cover object-[60%_50%]"
+          className="absolute inset-0 h-full w-full object-cover object-[72%_50%]"
         />
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-maroon-dark/90 via-maroon-dark/30 to-transparent" />
         <div className="absolute inset-x-12 bottom-12 text-ivory">

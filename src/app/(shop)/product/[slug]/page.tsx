@@ -6,14 +6,17 @@ import { getProductBySlug, listProducts } from "@/lib/data/products";
 import { getSettings } from "@/lib/data/settings";
 import { stitchingChargeFor } from "@/lib/pricing";
 import { formatINR } from "@/lib/format";
+import { site } from "@/config/site";
+import { JsonLd } from "@/components/JsonLd";
+import { stockLevel } from "@/lib/admin/productDisplay";
 import { ProductGallery } from "@/components/product/ProductGallery";
-import { ProductView } from "@/components/product/ProductView";
+import { ProductPrice, ProductView } from "@/components/product/ProductView";
 import { AddToCartForm } from "@/components/product/AddToCartForm";
 import { ProductCard } from "@/components/product/ProductCard";
 import { SectionHeading } from "@/components/home/SectionHeading";
 import { DELIVERY_AFTER_DISPATCH } from "@/config/shop";
 import { getSizeChart } from "@/lib/data/content";
-import { getReviews, REVIEWS_ENABLED } from "@/lib/data/reviews";
+import { getReviews } from "@/lib/data/reviews";
 import { ReviewsSection } from "@/components/reviews/ReviewsSection";
 import { Stars } from "@/components/reviews/Stars";
 
@@ -22,7 +25,15 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const p = await getProductBySlug((await params).slug);
   if (!p) return {};
-  return { title: p.name, description: p.description?.slice(0, 160), openGraph: { images: p.images[0] ? [p.images[0].url] : [] } };
+  // Search title and description from the dashboard (product → SEO), else the product's own
+  const title = p.meta_title?.trim() || p.name;
+  const description = p.meta_description?.trim() || p.description?.slice(0, 160);
+  return {
+    title,
+    description,
+    alternates: { canonical: `/product/${p.slug}` },
+    openGraph: { type: "website", siteName: site.name, title, description: description ?? undefined, url: `/product/${p.slug}`, images: p.images[0] ? [p.images[0].url] : [] },
+  };
 }
 
 function Accordion({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
@@ -48,10 +59,30 @@ export default async function ProductPage({ params }: Props) {
   const related = (await listProducts({ categorySlug: product.category.slug, limit: 5 })).products
     .filter((p) => p.id !== product.id)
     .slice(0, 4);
-  const off = product.compare_at_price ? Math.round((1 - product.price / product.compare_at_price) * 100) : 0;
+
+  const stock = stockLevel(product);
 
   return (
     <>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "Product",
+          name: product.name,
+          image: product.images.slice(0, 5).map((i) => i.url),
+          description: product.description ?? undefined,
+          sku: product.sku ?? undefined,
+          brand: { "@type": "Brand", name: site.name },
+          offers: {
+            "@type": "Offer",
+            url: `${site.url}/product/${product.slug}`,
+            priceCurrency: "INR",
+            price: (product.price / 100).toFixed(2),
+            availability: `https://schema.org/${stock.kind === "out" ? "OutOfStock" : product.is_preorder ? "PreOrder" : "InStock"}`,
+          },
+          ...(reviews.length ? { aggregateRating: { "@type": "AggregateRating", ratingValue: average.toFixed(1), reviewCount: reviews.length } } : {}),
+        }}
+      />
       <div className="container-x pt-6 pb-16">
         <nav aria-label="Breadcrumb" className="mb-6 text-[11px] tracking-[0.16em] text-muted uppercase">
           <Link href="/" className="hover:text-maroon">Home</Link>
@@ -69,14 +100,7 @@ export default async function ProductPage({ params }: Props) {
             <p className="eyebrow">{product.category.name}</p>
             <h1 className="mt-3 font-display text-4xl leading-tight md:text-5xl">{product.name}</h1>
             <div className="mt-4 flex items-baseline gap-3">
-              <span className={`text-2xl ${off ? "text-sale" : ""}`}>{formatINR(product.price)}</span>
-              {product.product_type === "running_material" && <span className="text-muted">per metre</span>}
-              {product.compare_at_price && (
-                <>
-                  <s className="text-muted">{formatINR(product.compare_at_price)}</s>
-                  <span className="bg-sale px-2 py-0.5 text-[11px] tracking-wider text-white uppercase">Save {off}%</span>
-                </>
-              )}
+              <ProductPrice price={product.price} compareAt={product.compare_at_price} perMetre={product.product_type === "running_material"} />
             </div>
             <p className="mt-1 text-xs text-muted">MRP inclusive of all taxes. Shipping calculated at checkout.</p>
             {reviews.length > 0 && (
@@ -115,7 +139,7 @@ export default async function ProductPage({ params }: Props) {
         </ProductView>
       </div>
 
-      {REVIEWS_ENABLED && <ReviewsSection productId={product.id} reviews={reviews} />}
+      <ReviewsSection productId={product.id} reviews={reviews} />
 
       {related.length > 0 && (
         <section className="container-x border-t border-sand pt-20">

@@ -59,6 +59,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
     }),
     db.categories.list(),
   ]);
+  const low = (await db.settings.get()).low_stock_threshold;
   const filtered = !!(f.q || f.category || (f.status && f.status !== "deleted") || f.stitching || f.flag || f.stock);
   const deletedView = f.status === "deleted";
   const keep = { q: f.q, category: f.category, status: f.status, stitching: f.stitching, flag: f.flag, stock: f.stock, sort: f.sort, view: f.view };
@@ -89,7 +90,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
     { key: "select", header: "", headerNode: <PageCheck ids={ids} />, cell: (p) => <RowCheck id={p.id} label={p.name} />, className: "w-10" },
     { key: "product", header: "Product", sort: { href: sortHref("name"), active: f.sort === "name" ? "asc" : null }, cell: (p) => <ProductInfo p={p} /> },
     { key: "price", header: "Price", align: "right", sort: { href: sortHref("price"), active: sortState("price") }, cell: (p) => <Price p={p} /> },
-    { key: "stock", header: "Stock", sort: { href: sortHref("stock"), active: sortState("stock") }, cell: (p) => <StockBar product={p} /> },
+    { key: "stock", header: "Stock", sort: { href: sortHref("stock"), active: sortState("stock") }, cell: (p) => <StockBar product={p} low={low} /> },
     { key: "flags", header: "Shown in", cell: (p) => <Flags p={p} /> },
     { key: "stitching", header: "Stitching", cell: (p) => <StitchingSwitch p={p} /> },
     deletedView
@@ -162,7 +163,7 @@ export default async function AdminProductsPage({ searchParams }: { searchParams
                         <p className="mt-0.5 text-xs text-muted">{[p.sku ?? productCode(p.name), p.category.name].filter(Boolean).join(" · ")}</p>
                       </div>
                       <Price p={p} left />
-                      <StockBar product={p} />
+                      <StockBar product={p} low={low} />
                       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-sand pt-3 text-xs text-muted">
                         {deletedView ? <RestoreButton id={p.id} size="xs" /> : <span className="flex items-center gap-2">Live <LiveSwitch p={p} /></span>}
                         {p.product_type === "unstitched" && <span className="flex items-center gap-2">Stitching <StitchingSwitch p={p} /></span>}

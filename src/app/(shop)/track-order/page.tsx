@@ -17,7 +17,8 @@ const STEPS = [
  * Tracking goes to India Post (all domestic deliveries are India Post). The consignment number is in the dispatch
  * email; customers who don't have it can look it up below with their order number + email.
  */
-export default function TrackOrderPage() {
+export default async function TrackOrderPage({ searchParams }: { searchParams: Promise<{ order?: string }> }) {
+  const order = String((await searchParams).order ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 20);
   return (
     <>
       <PageHeader title="Track your order" subtitle="All deliveries within India are handled by India Post." />
@@ -59,7 +60,7 @@ export default function TrackOrderPage() {
           <div data-reveal className="card p-8 md:p-10">
             <h2 className="font-display text-2xl">Don&apos;t have your consignment number?</h2>
             <p className="mt-2 mb-6 text-sm text-muted">Enter your order number and email to find it.</p>
-            <TrackForm />
+            <TrackForm order={order} />
           </div>
           <div data-reveal className="card p-8">
             <h2 className="font-display text-2xl">Customer Care</h2>

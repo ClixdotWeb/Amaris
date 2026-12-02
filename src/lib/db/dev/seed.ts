@@ -73,7 +73,7 @@ export function seedDevStore(): DevData {
     };
   });
   // A few low-stock items so the dashboard has something to show.
-  full.slice(0, 6).forEach((p, i) => {
+  full.slice(0, full.length > 50 ? 6 : 0).forEach((p, i) => {
     if (p.variants.length) p.variants[0].stock_qty = i % 3;
     else p.stock_qty = i % 3;
   });

@@ -101,6 +101,28 @@ export function saleActive(
 }
 
 /**
+ * The stock line (size / colour / size × colour) for a choice, or null when the product has none for it.
+ * Variant size "" = no size, colour null = no colour.
+ */
+export function matchVariant<V extends { size: string; colour?: string | null }>(
+  variants: V[],
+  opts: { size?: string | null; colour?: string | null },
+): V | null {
+  const bySize = variants.some((v) => v.size);
+  const byColour = variants.some((v) => v.colour);
+  if (!variants.length || (bySize && !opts.size && !byColour) || (byColour && !opts.colour && !bySize)) return null;
+  return variants.find((v) => (!bySize || v.size === (opts.size ?? "")) && (!byColour || (v.colour ?? null) === (opts.colour ?? null))) ?? null;
+}
+
+/** Price of the chosen size / colour. `product.price` is what customers pay when the variant has no price of its own. */
+export function unitPriceFor(
+  product: { price: number; variants: { size: string; colour?: string | null; price?: number | null }[] },
+  opts: { size?: string | null; colour?: string | null },
+): number {
+  return matchVariant(product.variants, opts)?.price ?? product.price;
+}
+
+/**
  * What the customer pays per piece (or metre) and the struck-through price to show, if any.
  * A variant price overrides the product price; the sale applies to the product price only.
  */

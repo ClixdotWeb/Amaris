@@ -17,7 +17,7 @@ export function DispatchForm({ orderId, international, current }: { orderId: str
         <input id="consignment_number" name="consignment_number" defaultValue={current ?? ""} required aria-describedby={current ? "consignment_number-hint" : undefined} />
       </Field>
       <button type="submit" disabled={pending} className="btn-primary btn-sm w-full">
-        {pending ? "Saving…" : current ? "Update & email customer" : "Mark dispatched & email customer"}
+        {pending ? "Saving…" : current ? "Update & tell customer" : "Mark dispatched & tell customer"}
       </button>
     </form>
   );

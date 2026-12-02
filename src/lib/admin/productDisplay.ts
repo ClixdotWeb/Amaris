@@ -18,9 +18,9 @@ export function productTitle(name: string) {
 
 export type StockLevel = { kind: "made_to_order" } | { kind: "out" | "low" | "ok"; qty: number; unit: "pcs" | "m" };
 
-export function stockLevel(p: ProductWithRelations): StockLevel {
+export function stockLevel(p: ProductWithRelations, low: number = LOW_STOCK_THRESHOLD): StockLevel {
   if (p.product_type === "custom_made" || p.is_preorder) return { kind: "made_to_order" };
   const qty = p.variants.length ? p.variants.reduce((s, v) => s + v.stock_qty, 0) : p.stock_qty;
   const unit = p.product_type === "running_material" ? "m" : "pcs";
-  return { kind: qty <= 0 ? "out" : qty <= LOW_STOCK_THRESHOLD ? "low" : "ok", qty, unit };
+  return { kind: qty <= 0 ? "out" : qty <= low ? "low" : "ok", qty, unit };
 }

@@ -3,7 +3,6 @@ import { Search } from "lucide-react";
 import { getShopNav } from "@/lib/data/nav";
 import { CartCount } from "@/components/cart/CartCount";
 import { getUser } from "@/lib/auth";
-import { USE_MOCK } from "@/lib/data/mode";
 import { AccountMenu } from "./AccountMenu";
 import { HeaderShell } from "./HeaderShell";
 import { Logo } from "./Logo";
@@ -39,7 +38,7 @@ export async function Header() {
             <Search size={19} strokeWidth={1.4} />
           </Link>
           <div className="hidden sm:block">
-            <AccountMenu email={user?.email ?? null} preview={USE_MOCK} className={iconLink} />
+            <AccountMenu email={user?.email ?? null} className={iconLink} />
           </div>
           <CartCount className={iconLink} />
         </div>

@@ -1,0 +1,9 @@
+.git
+.next
+.next-preview
+.data
+node_modules
+.env*
+docs
+public/Assets/products
+*.tsbuildinfo

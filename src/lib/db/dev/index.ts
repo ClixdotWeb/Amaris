@@ -2,9 +2,11 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { AdminAccount, OrderWithItems, Product, ProductStatus, ProductVariant, ProductWithRelations } from "@/types";
 import { LOW_STOCK_THRESHOLD, type AdminDb, type AdminWithSecret, type LowStockRow, type Page, type ProductInput, type ProductSort } from "../types";
-import { mutateStore, readStore, type DevData } from "./store";
+import type { DevData } from "./store";
+import { mutateStore, readStore } from "../store";
 import { extra } from "./extra";
-import { applyStatus, orderWithItems, paginate, statusOf, stockOf, variantLabel, withRelations } from "./helpers";
+import { addEvent, applyStatus, orderWithItems, paginate, statusOf, stockOf, variantLabel, withRelations } from "./helpers";
+import { moveStock } from "./stock";
 
 const MAX_IMAGES = 15;
 
@@ -21,27 +23,6 @@ function productSorter(d: DevData, sort: ProductSort = "newest") {
   return (a: Product, b: Product) => by[sort](a, b) || b.created_at.localeCompare(a.created_at);
 }
 
-/** Same rule as the SQL function decrement_stock_for_order, in reverse. Variants match on size and colour. */
-function restock(d: DevData, orderId: string) {
-  for (const it of d.order_items.filter((i) => i.order_id === orderId && i.product_id)) {
-    const p = d.products.find((x) => x.id === it.product_id);
-    if (!p) continue;
-    const vs = d.variants.filter((v) => v.product_id === p.id);
-    const amount = it.product_type === "running_material" ? (it.length_metres ?? 0) * it.quantity : it.quantity;
-    if (vs.length) {
-      const bySize = vs.some((v) => v.size);
-      const byColour = vs.some((v) => v.colour);
-      const v = vs.find((x) => (!bySize || x.size === (it.size ?? "")) && (!byColour || (x.colour ?? null) === (it.colour ?? null)));
-      if (v) {
-        v.stock_qty += amount;
-        p.stock_qty = vs.reduce((s, x) => s + x.stock_qty, 0);
-        continue;
-      }
-    }
-    if (it.product_type === "running_material" || it.dispatch_type === "in_stock") p.stock_qty += amount;
-  }
-}
-
 /** Unique slug: base, base-2, base-3… */
 function uniqueSlug(d: DevData, base: string, exceptId?: string) {
   let slug = base;
@@ -53,7 +34,7 @@ function uniqueSlug(d: DevData, base: string, exceptId?: string) {
 const core: Omit<AdminDb, keyof typeof extra> = {
   products: {
     async list(f) {
-      const d = readStore();
+      const d = await readStore();
       const q = f.q?.trim().toLowerCase();
       const qCode = q?.replace(/[\s-]/g, "");
       const cat = f.categorySlug ? d.categories.find((c) => c.slug === f.categorySlug) : null;
@@ -75,7 +56,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
           if (!f.stock) return true;
           if (p.product_type === "custom_made" || p.is_preorder) return false; // made to order: no stock
           const qty = stockOf(d, p.id, p.stock_qty);
-          return f.stock === "out" ? qty <= 0 : qty > 0 && qty <= LOW_STOCK_THRESHOLD;
+          return f.stock === "out" ? qty <= 0 : qty > 0 && qty <= (d.settings.low_stock_threshold ?? LOW_STOCK_THRESHOLD);
         })
         .sort(productSorter(d, f.sort))
         .map((p) => p.id);
@@ -84,12 +65,12 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async get(id) {
-      return withRelations(readStore(), id);
+      return withRelations((await readStore()), id);
     },
 
     async save(input: ProductInput, newImages) {
       try {
-        return mutateStore((d) => {
+        return await mutateStore((d) => {
           const category = d.categories.find((c) => c.id === input.category_id);
           if (!category) throw new SaveError("Unknown category.");
           if (d.products.some((p) => p.slug === input.slug && p.id !== input.id)) throw new SaveError("That web address is already used by another product.");
@@ -185,7 +166,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async setStatus(id, status) {
-      mutateStore((d) => {
+      await mutateStore((d) => {
         const p = d.products.find((x) => x.id === id);
         if (p) {
           applyStatus(p, status);
@@ -195,7 +176,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async duplicate(id) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const src = d.products.find((x) => x.id === id);
         if (!src) return { ok: false as const, error: "Product not found." };
         const now = new Date().toISOString();
@@ -220,7 +201,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async softDelete(id) {
-      mutateStore((d) => {
+      await mutateStore((d) => {
         const p = d.products.find((x) => x.id === id);
         if (!p) return;
         p.deleted_at = new Date().toISOString();
@@ -229,7 +210,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async restore(id) {
-      mutateStore((d) => {
+      await mutateStore((d) => {
         const p = d.products.find((x) => x.id === id);
         if (!p) return;
         p.deleted_at = null;
@@ -239,7 +220,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async bulk(ids, action) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const skipped: { id: string; reason: string }[] = [];
         let changed = 0;
         const now = new Date().toISOString();
@@ -290,7 +271,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async reorderImages(productId, imageIds) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const imgs = d.images.filter((i) => i.product_id === productId).sort((a, b) => a.sort_order - b.sort_order);
         if (imgs.length !== imageIds.length || !imgs.every((i) => imageIds.includes(i.id))) return false;
         const p = d.products.find((x) => x.id === productId);
@@ -306,11 +287,11 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async publicIdInUse(publicId) {
-      return readStore().images.some((i) => i.public_id === publicId);
+      return (await readStore()).images.some((i) => i.public_id === publicId);
     },
 
     async setStitching(id, available) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const p = d.products.find((x) => x.id === id);
         if (!p || p.product_type !== "unstitched") return false;
         p.stitching_available = available;
@@ -320,7 +301,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async deleteImage(id) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const img = d.images.find((i) => i.id === id) ?? null;
         if (!img) return null;
         const p = d.products.find((x) => x.id === img.product_id);
@@ -337,7 +318,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async lowStock(threshold) {
-      const d = readStore();
+      const d = await readStore();
       const rows: LowStockRow[] = [];
       for (const p of d.products) {
         if (!p.is_active || p.is_preorder || p.product_type === "custom_made") continue;
@@ -357,7 +338,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
 
   orders: {
     async list(f) {
-      const d = readStore();
+      const d = await readStore();
       const q = f.q?.trim().toLowerCase();
       const digits = q?.replace(/\D/g, "");
       const ids = d.orders
@@ -377,11 +358,11 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async get(id) {
-      return orderWithItems(readStore(), id);
+      return orderWithItems((await readStore()), id);
     },
 
     async createdSince(iso) {
-      const d = readStore();
+      const d = await readStore();
       return d.orders
         .filter((o) => o.created_at >= iso)
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
@@ -389,23 +370,38 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
 
     async countByStatus(statuses) {
-      return readStore().orders.filter((o) => statuses.includes(o.status)).length;
+      return (await readStore()).orders.filter((o) => statuses.includes(o.status)).length;
     },
 
     async update(id, patch) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const o = d.orders.find((x) => x.id === id);
         if (!o) return null;
+        const before = { ...o };
         Object.assign(o, patch);
+        // What the customer is told about (src/lib/notifications)
+        if (o.status === "dispatched" && o.consignment_number && (before.status !== "dispatched" || before.consignment_number !== o.consignment_number))
+          addEvent(o, "shipped", o.consignment_number);
+        if (o.out_for_delivery_at && !before.out_for_delivery_at) addEvent(o, "out_for_delivery");
+        if (before.status !== o.status) {
+          if (o.status === "delivered" || o.status === "refunded") addEvent(o, o.status);
+          // An order that was never paid was never confirmed to the customer either
+          if (o.status === "cancelled" && before.status !== "pending_payment") addEvent(o, "cancelled");
+        }
         return orderWithItems(d, id);
       });
     },
 
+    async withEventsSince(iso) {
+      const d = await readStore();
+      return d.orders.filter((o) => o.events?.some((e) => e.at >= iso)).map((o) => orderWithItems(d, o.id)!);
+    },
+
     async restoreStock(id) {
-      return mutateStore((d) => {
+      return await mutateStore((d) => {
         const o = d.orders.find((x) => x.id === id);
         if (!o || o.stock_restored_at) return false;
-        restock(d, id);
+        moveStock(d, id, 1, "cancelled", o.order_number);
         o.stock_restored_at = new Date().toISOString();
         return true;
       });
@@ -414,10 +410,10 @@ const core: Omit<AdminDb, keyof typeof extra> = {
 
   settings: {
     async get() {
-      return readStore().settings;
+      return (await readStore()).settings;
     },
     async save(s) {
-      mutateStore((d) => {
+      await mutateStore((d) => {
         d.settings = s;
       });
     },
@@ -425,20 +421,20 @@ const core: Omit<AdminDb, keyof typeof extra> = {
 
   admins: {
     async list() {
-      return readStore()
+      return (await readStore())
         .admins.map(publicAdmin)
         .sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
     async count() {
-      return readStore().admins.length;
+      return (await readStore()).admins.length;
     },
     async findByEmail(email) {
       const e = email.trim().toLowerCase();
-      return readStore().admins.find((a) => a.email === e) ?? null;
+      return (await readStore()).admins.find((a) => a.email === e) ?? null;
     },
     async add(a) {
       try {
-        return mutateStore((d) => {
+        return await mutateStore((d) => {
           const email = a.email.trim().toLowerCase();
           if (d.admins.some((x) => x.email === email)) throw new SaveError("That email is already an admin.");
           const id = randomUUID();
@@ -452,7 +448,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     },
     async remove(id) {
       try {
-        return mutateStore((d) => {
+        return await mutateStore((d) => {
           const target = d.admins.find((a) => a.id === id);
           if (!target) throw new SaveError("Admin not found.");
           if (d.admins.length <= 1) throw new SaveError("You can't remove the last admin.");
@@ -465,7 +461,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
       }
     },
     async touchLogin(id) {
-      mutateStore((d) => {
+      await mutateStore((d) => {
         const a = d.admins.find((x) => x.id === id);
         if (a) a.last_login_at = new Date().toISOString();
       });
@@ -474,12 +470,12 @@ const core: Omit<AdminDb, keyof typeof extra> = {
 
   activity: {
     async log(e) {
-      mutateStore((d) => {
+      await mutateStore((d) => {
         d.activity.push({ ...e, id: randomUUID(), created_at: new Date().toISOString() });
       });
     },
     async list(f) {
-      const rows = readStore()
+      const rows = (await readStore())
         .activity.filter((a) => !f.actor || a.actor_email === f.actor)
         .filter((a) => !f.entityType || a.entity_type === f.entityType)
         .filter((a) => !f.entityId || a.entity_id === f.entityId)
@@ -489,7 +485,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
       return paginate(rows, f.page, f.pageSize);
     },
     async actors() {
-      return [...new Set(readStore().activity.map((a) => a.actor_email).filter((x): x is string => !!x))].sort();
+      return [...new Set((await readStore()).activity.map((a) => a.actor_email).filter((x): x is string => !!x))].sort();
     },
   },
 };

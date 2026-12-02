@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { availableProductIds } from "./actions";
 import { ShoppingBag, Lock } from "lucide-react";
 import { useCart } from "@/components/cart/CartProvider";
@@ -11,7 +11,23 @@ import { CouponBox, DiscountLine } from "@/components/cart/CouponBox";
 import { CheckoutSteps } from "@/components/checkout/CheckoutSteps";
 
 export default function CartPage() {
-  const { items, subtotal, stitchingTotal, ready, remove } = useCart();
+  const { items, subtotal, stitchingTotal, ready, remove, add } = useCart();
+  // From a cart reminder opened on another device: the saved items come back (an existing cart is left as it is)
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!ready || restored.current) return;
+    restored.current = true;
+    const token = new URLSearchParams(window.location.search).get("restore");
+    if (!token) return;
+    window.history.replaceState(null, "", "/cart");
+    if (items.length) return;
+    fetch(`/api/cart?restore=${encodeURIComponent(token)}`)
+      .then((r) => r.json())
+      .then((r: { items?: Parameters<typeof add>[0][] }) => r.items?.forEach(add))
+      .catch(() => {});
+    // Once, when the cart is loaded
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   // Items whose product was removed or hidden in the shop are taken out of the cart, with a note
   const [removed, setRemoved] = useState<string[]>([]);
   useEffect(() => {

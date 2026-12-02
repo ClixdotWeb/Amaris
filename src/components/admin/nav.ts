@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import {
   Activity,
+  Bell,
   Boxes,
   ChartColumn,
   Layers,
@@ -78,6 +79,7 @@ export const adminNav: { group?: string; items: AdminNavItem[] }[] = [
     group: "Settings",
     items: [
       { href: "/admin/settings", label: "Shop settings", icon: Settings },
+      { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/users", label: "Admins", icon: UserCog },
     ],
   },

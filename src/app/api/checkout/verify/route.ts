@@ -1,34 +1,32 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyPaymentSignature } from "@/lib/razorpay";
-import { getOrderByRazorpayId, markOrderPaid } from "@/lib/data/orders";
-import { getUser } from "@/lib/auth";
-import { sendOrderConfirmation } from "@/lib/email";
+import { db } from "@/lib/db";
+import { confirmOrder } from "@/lib/payments";
 
 const bodySchema = z.object({
-  razorpay_order_id: z.string(),
-  razorpay_payment_id: z.string(),
-  razorpay_signature: z.string(),
+  razorpay_order_id: z.string().max(100),
+  razorpay_payment_id: z.string().max(100),
+  razorpay_signature: z.string().max(200),
 });
 
-/** Step 2 of payment: called by the browser after Razorpay Checkout succeeds. */
+/**
+ * Called by the browser after Razorpay Checkout succeeds. The signature proves the payment is real and belongs to
+ * that Razorpay order, so no sign-in is needed.
+ */
 export async function POST(req: Request) {
-  const user = await getUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-  const parsed = bodySchema.safeParse(await req.json());
+  const parsed = bodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Bad request" }, { status: 400 });
   const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = parsed.data;
 
   if (!verifyPaymentSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature))
     return NextResponse.json({ error: "Payment verification failed." }, { status: 400 });
 
-  const existing = await getOrderByRazorpayId(razorpay_order_id);
-  if (!existing || existing.user_id !== user.id)
-    return NextResponse.json({ error: "Order not found." }, { status: 404 });
-
-  const paid = await markOrderPaid(razorpay_order_id, razorpay_payment_id);
-  if (paid) await sendOrderConfirmation(paid); // only the call that flips the status sends email
-
-  return NextResponse.json({ orderId: existing.id });
+  const order = await db.shop.orderByRazorpayId(razorpay_order_id);
+  if (!order) return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  const r = await confirmOrder(order.id, razorpay_payment_id);
+  if (r.status === "not_found") return NextResponse.json({ error: "Order not found." }, { status: 404 });
+  if (r.status === "attention")
+    return NextResponse.json({ error: `Your payment arrived, but order ${order.order_number} was already closed. Please contact us.` }, { status: 409 });
+  return NextResponse.json({ orderId: order.id });
 }

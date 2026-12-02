@@ -1,7 +1,7 @@
 import type { HomeContent, SizeChartData } from "@/types";
 export { DEFAULT_WALLPAPER_URL, wallpaperCss } from "./wallpaper";
-import { cloudImage, PHOTO_WIDE } from "@/lib/images";
 import { categoryPhoto } from "@/lib/data/mock";
+import { cloudImage, PHOTO_WIDE } from "@/lib/images";
 import { SIZE_CHART } from "@/config/shop";
 
 /**
@@ -9,24 +9,25 @@ import { SIZE_CHART } from "@/config/shop";
  * fallback whenever a field is left empty there, so the home page never shows a blank.
  */
 export const DEFAULT_HOME: HomeContent = {
+  // Campaign photos on Cloudinary (amaris/site/hero); phones get a portrait crop made by Cloudinary
   hero: [
-    {
-      left: "ready",
-      right: "to wear",
-      tagline: "Handpicked in Kerala",
-      description: "Anarkalis and salwar sets, ready to wear and dispatched within 48 hours.",
-      href: "/shop/ready-made",
-      image_url: cloudImage("/Assets/hero/hero-readymade-black-chikankari.jpg", PHOTO_WIDE),
-      position: "36% 50%",
-    },
     {
       left: "heritage",
       right: "drapes",
       tagline: "Handpicked in Kerala",
       description: "From classic Kerala kasavu to festive silks, draped in timeless grace.",
       href: "/shop/saree",
-      image_url: cloudImage("/Assets/hero/hero-saree-red-banarasi.jpg", PHOTO_WIDE),
-      position: "60% 50%",
+      image_url: cloudImage("/Assets/hero/hero-saree-green-banarasi.jpg", PHOTO_WIDE),
+      position: "72% 50%",
+    },
+    {
+      left: "ready",
+      right: "to wear",
+      tagline: "Handpicked in Kerala",
+      description: "Anarkalis and salwar sets, ready to wear and dispatched within 48 hours.",
+      href: "/shop/ready-made",
+      image_url: cloudImage("/Assets/hero/hero-readymade-maroon-kurta.jpg", PHOTO_WIDE),
+      position: "74% 50%",
     },
     {
       left: "tailored",
@@ -34,8 +35,8 @@ export const DEFAULT_HOME: HomeContent = {
       tagline: "Handpicked in Kerala",
       description: "Choose your fabric and we stitch it to your size or exact measurements.",
       href: "/shop/unstitched-salwar-suits",
-      image_url: cloudImage("/Assets/hero/hero-suit-yellow-garden.jpg", PHOTO_WIDE),
-      position: "71% 50%",
+      image_url: cloudImage("/Assets/hero/hero-suit-and-saree.jpg", PHOTO_WIDE),
+      position: "76% 50%",
     },
   ],
   announcements: [
