@@ -404,6 +404,8 @@ export interface AdminDb {
      * holds, not this order's)? If so, its hold restarts now, so nobody else can take them while the payment window is open.
      */
     holdForPayment(id: string): Promise<{ ok: true } | { ok: false; error: string }>;
+    /** For the cart's coupon preview: used up, counting other customers' current holds (not these own unpaid orders)? */
+    couponUsedUp(code: string, ownOrderIds: string[]): Promise<boolean>;
     /** The Razorpay order the customer is paying with (kept so a second try uses the same one). */
     setRazorpayOrder(id: string, razorpayOrderId: string): Promise<void>;
     orderByRazorpayId(razorpayOrderId: string): Promise<OrderWithItems | null>;

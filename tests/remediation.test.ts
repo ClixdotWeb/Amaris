@@ -36,7 +36,8 @@ import { salesAt } from "@/lib/admin/orderStatus";
 import { ADMIN_COOKIE, createSessionToken, passwordFingerprint, verifySessionToken } from "@/lib/admin/session";
 import { getAdmin } from "@/lib/admin/guard";
 import { hashPassword } from "@/lib/passwords";
-import { orderKey } from "@/lib/customer/tokens";
+import { ORDERS_COOKIE, addToOrdersCookie, orderKey } from "@/lib/customer/tokens";
+import { checkCoupon } from "@/app/(shop)/cart/actions";
 import { placeCodOrder, startOnlinePayment } from "@/app/(shop)/checkout/pay/actions";
 import { POST as createOrderPost } from "@/app/api/checkout/create-order/route";
 import { POST as cartPost } from "@/app/api/cart/route";
@@ -356,6 +357,32 @@ describe("M-1 double click on Continue to payment", () => {
     const [o1, o2] = (await Promise.all([r1.json(), r2.json()])) as { orderId: string }[];
     expect(o1.orderId).toBe(o2.orderId);
     expect((await post({ ...body, attemptId: "bad id!" })).status).toBe(400);
+  });
+});
+
+describe("M-6 the cart's coupon preview uses the same hold rule", () => {
+  it("says a single-use code is used up while another customer is paying with it", async () => {
+    await addCoupon("PREVIEW", 1);
+    expect((await checkCoupon("PREVIEW", 100000)).ok).toBe(true);
+    const y = await db.shop.createOrder(withCoupon("y@example.com", "PREVIEW"));
+    expect(y.ok).toBe(true);
+    expect(await checkCoupon("PREVIEW", 100000)).toEqual({ ok: false, error: "This code has been fully used." });
+  });
+
+  it("this browser's own unpaid order with the code doesn't count against it", async () => {
+    await addCoupon("MINEONLY", 1);
+    const x = await db.shop.createOrder(withCoupon("x@example.com", "MINEONLY"));
+    if (!x.ok) throw new Error(x.error);
+    jar.set(ORDERS_COOKIE, await addToOrdersCookie(undefined, x.id));
+    expect((await checkCoupon("MINEONLY", 100000)).ok).toBe(true);
+  });
+
+  it("a hold that ended (20 minutes) no longer blocks the preview", async () => {
+    await addCoupon("OLDHOLD", 1);
+    const y = await db.shop.createOrder(withCoupon("y@example.com", "OLDHOLD"));
+    if (!y.ok) throw new Error(y.error);
+    await ageOrder(y.id);
+    expect((await checkCoupon("OLDHOLD", 100000)).ok).toBe(true);
   });
 });
 

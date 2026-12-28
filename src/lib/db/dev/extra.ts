@@ -5,7 +5,7 @@ import { LOW_STOCK_THRESHOLD, type AdminDb, type CodReplyResult, type CustomerAc
 import type { DevCustomer, DevData } from "./store";
 import { mutateStore, readStore } from "../store";
 import { addEvent, orderWithItems, paginate, statusOf, variantLabel, withRelations } from "./helpers";
-import { couponUsedUp, expireUnpaid, moveStock, shortItems } from "./stock";
+import { couponHeldUp, couponUsedUp, expireUnpaid, moveStock, shortItems } from "./stock";
 import { effectivePrice } from "@/lib/pricing";
 import { SALE_STATUSES, salesAt } from "@/lib/admin/orderStatus";
 import { istDay } from "@/lib/admin/dates";
@@ -751,6 +751,9 @@ export const extra: Pick<
         .filter((o) => o.cod_confirmation === "pending" && o.status !== "cancelled" && o.status !== "refunded" && indianPhone(o.phone) === phone)
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .map((o) => orderWithItems(d, o.id)!);
+    },
+    async couponUsedUp(code, ownOrderIds) {
+      return couponHeldUp(await readStore(), code, (o) => ownOrderIds.includes(o.id));
     },
     async holdForPayment(id) {
       return mutateStore((d): { ok: true } | { ok: false; error: string } => {

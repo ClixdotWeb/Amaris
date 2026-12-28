@@ -67,12 +67,15 @@ export function shortItems(d: DevData, lines: Line[], email: string, exceptOrder
  * last few minutes (they are paying right now), like stock holds. Codes without a limit are never used up.
  */
 export function couponUsedUp(d: DevData, code: string, email: string, exceptOrderId?: string): boolean {
+  return couponHeldUp(d, code, (o) => o.id === exceptOrderId || o.email.toLowerCase() === email.toLowerCase());
+}
+
+/** The same rule, skipping the unpaid orders `own` says belong to the asker (e.g. this browser's, for the cart preview). */
+export function couponHeldUp(d: DevData, code: string, own: (o: Order) => boolean): boolean {
   const c = d.coupons.find((x) => x.code === code);
   if (!c || c.usage_limit == null) return false;
   const since = new Date(Date.now() - HOLD_MS).toISOString();
-  const held = d.orders.filter(
-    (o) => o.id !== exceptOrderId && o.status === "pending_payment" && o.coupon_code === code && heldSince(o) >= since && o.email.toLowerCase() !== email.toLowerCase(),
-  ).length;
+  const held = d.orders.filter((o) => o.status === "pending_payment" && o.coupon_code === code && heldSince(o) >= since && !own(o)).length;
   return c.used_count + held >= c.usage_limit;
 }
 

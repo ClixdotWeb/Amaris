@@ -8,7 +8,7 @@ import { useCart } from "@/components/cart/CartProvider";
 import { COUPON_KEY } from "@/components/cart/CouponBox";
 import { formatINR } from "@/lib/format";
 import { site, whatsappLink } from "@/config/site";
-import { clearBuyNow } from "./useCheckoutItems";
+import { clearBuyNow, clearCheckoutDetails } from "./useCheckoutItems";
 
 const METHODS = [
   { key: "upi", label: "UPI", hint: "Google Pay, PhonePe, Paytm", icon: Smartphone },
@@ -61,6 +61,7 @@ export function PaymentForm({
   const busy = pending || opening;
 
   function done() {
+    clearCheckoutDetails(); // the order is placed: nothing to come back to
     // Buy now: only that item is done; the cart stays as it was
     if (buyNow) clearBuyNow();
     else {

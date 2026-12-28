@@ -30,6 +30,15 @@ function readBuyNow(): CartItem | null {
   }
 }
 
+/** What the customer typed at checkout (address, email, notes), kept for this tab so Back from payment keeps it. */
+export const CHECKOUT_DETAILS_KEY = "amaris_checkout_details";
+
+export function clearCheckoutDetails() {
+  try {
+    sessionStorage.removeItem(CHECKOUT_DETAILS_KEY);
+  } catch {}
+}
+
 /** The items being checked out: the "Buy now" item, or the cart. Same shape either way. */
 export function useCheckoutItems(buyNow: boolean) {
   const cart = useCart();

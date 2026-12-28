@@ -5,7 +5,7 @@ import { DiscountLine } from "@/components/cart/CouponBox";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
-import { useCheckoutItems } from "./useCheckoutItems";
+import { CHECKOUT_DETAILS_KEY, useCheckoutItems } from "./useCheckoutItems";
 import { CartLineItem } from "@/components/cart/CartLineItem";
 import { AddressFields } from "./AddressFields";
 import { formatINR } from "@/lib/format";
@@ -53,6 +53,25 @@ export function CheckoutForm({
   const [email, setEmail] = useState(initialEmail);
   const [notes, setNotes] = useState("");
   const [saveAddress, setSaveAddress] = useState<boolean>(signedIn && !first);
+
+  // Back from the payment page brings the customer here again: what they typed is kept for this tab (the two
+  // confirmation ticks are asked again). Saved only after it was read back, so the empty start never overwrites it.
+  const [detailsLoaded, setDetailsLoaded] = useState(false);
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(CHECKOUT_DETAILS_KEY) ?? "null") as { address?: ShippingAddress; email?: string; notes?: string } | null;
+      if (saved?.address && typeof saved.address === "object") setAddress({ ...EMPTY, ...saved.address });
+      if (typeof saved?.email === "string" && saved.email) setEmail(saved.email);
+      if (typeof saved?.notes === "string") setNotes(saved.notes);
+    } catch {}
+    setDetailsLoaded(true);
+  }, []);
+  useEffect(() => {
+    if (!detailsLoaded) return;
+    try {
+      sessionStorage.setItem(CHECKOUT_DETAILS_KEY, JSON.stringify({ address, email, notes }));
+    } catch {}
+  }, [detailsLoaded, address, email, notes]);
   const [confirmedAddress, setConfirmedAddress] = useState(false);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   // Never ticked for the customer: they have to agree to WhatsApp messages themselves
