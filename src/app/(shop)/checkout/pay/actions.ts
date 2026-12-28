@@ -22,7 +22,7 @@ export async function placeCodOrder(orderId: string, key?: string): Promise<{ ok
   const check = codAllowed(s, order);
   if (!check.ok) return { error: check.reason };
   const r = await confirmOrder(order.id, "cod", { fee: s.cod_fee ?? 0 });
-  if (r.status === "out_of_stock") return { error: r.error };
+  if (r.status === "out_of_stock" || r.status === "refused") return { error: r.error };
   if (r.status === "not_found") return { error: "Order not found." };
   return { ok: true };
 }

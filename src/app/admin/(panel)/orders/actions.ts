@@ -37,8 +37,8 @@ export async function markDispatched(_: OrderActionState, form: FormData): Promi
     carrier: carrier || "India Post",
     dispatched_at: order.dispatched_at ?? new Date().toISOString(),
   };
-  const updated = await db.orders.update(id, patch);
-  if (!updated) return { error: "Could not update the order." };
+  const updated = await db.orders.update(id, patch, { expectStatus: order.status });
+  if (!updated) return { error: "This order was changed by someone else a moment ago. Reload the page and try again." };
   notify.order(id);
   await logActivity(me, {
     action: "order.dispatch",
@@ -74,7 +74,8 @@ export async function updateOrderStatus(_: OrderActionState, form: FormData): Pr
   if (status === "dispatched" && order.status !== "dispatched")
     return { error: "Use the Dispatch form so the consignment number is saved and the customer is emailed." };
 
-  await db.orders.update(id, { status, admin_notes });
+  // Saved only if the order is still in the status this check saw (another admin may have changed it meanwhile)
+  if (!(await db.orders.update(id, { status, admin_notes }, { expectStatus: order.status }))) return { error: "This order was changed by someone else a moment ago. Reload the page and try again." };
   if (order.status !== status) notify.order(id);
   const restocked = shouldRestock(order.status, status) ? await db.orders.restoreStock(id) : false;
 
@@ -111,7 +112,7 @@ export async function markOutForDelivery(_: OrderActionState, form: FormData): P
   if (!order) return { error: "Order not found." };
   if (order.status !== "dispatched") return { error: "Only a dispatched order can be out for delivery." };
   if (order.out_for_delivery_at) return { error: "It is already marked." };
-  await db.orders.update(order.id, { out_for_delivery_at: new Date().toISOString() });
+  if (!(await db.orders.update(order.id, { out_for_delivery_at: new Date().toISOString() }, { expectStatus: "dispatched" }))) return { error: "This order was changed by someone else a moment ago. Reload the page and try again." };
   notify.order(order.id);
   await logActivity(me, { action: "order.out_for_delivery", entity_type: "order", entity_id: order.id, summary: `${order.order_number}: out for delivery` });
   return { ok: "Marked as out for delivery." };

@@ -259,21 +259,30 @@ export interface NewShopOrder {
   customer_notes: string | null;
   whatsapp_consent: boolean;
   cart_id: string | null;
+  /** Fingerprint of the checkout (items, prices, address, contact, options). Same fingerprint = same order. */
+  checkout_hash?: string | null;
+  /** Unpaid orders this browser placed: one with the same fingerprint is reused instead of making a new order. */
+  reuse_ids?: string[];
 }
-export type CreateOrderResult = { ok: true; id: string; order_number: string } | { ok: false; error: string };
+/** reused: an unpaid order from this browser with exactly the same checkout was returned instead of a new one. */
+export type CreateOrderResult = { ok: true; id: string; order_number: string; reused?: boolean } | { ok: false; error: string };
 
 /**
  * paid            this call confirmed the order. `short` lists items sold without enough stock (online payments only:
  *                 the money was already taken, so the order is kept and the shop is told)
  * already         it was confirmed before (the same payment reported twice)
  * out_of_stock    cash on delivery refused: an item sold out meanwhile
+ * refused         cash on delivery refused: its coupon reached its limit meanwhile
  * attention       money arrived for an order that is cancelled or already paid another way; noted on the order
  */
 export type PayResult =
-  | { status: "paid"; order: OrderWithItems; short: string[] }
+  /** couponOver: the order's coupon was already at its limit (online payment: kept, and the shop is told) */
+  | { status: "paid"; order: OrderWithItems; short: string[]; couponOver?: string }
   | { status: "already"; order: OrderWithItems }
   | { status: "attention"; order: OrderWithItems; first: boolean }
   | { status: "out_of_stock"; error: string }
+  /** cash on delivery refused for another reason (e.g. its coupon was used up meanwhile) */
+  | { status: "refused"; error: string }
   | { status: "not_found" };
 
 export type CodReplyResult =
@@ -437,7 +446,12 @@ export interface AdminDb {
     /** Orders created at or after this time (ISO), newest first. */
     createdSince(iso: string): Promise<OrderWithItems[]>;
     countByStatus(statuses: OrderStatus[]): Promise<number>;
-    update(id: string, patch: OrderPatch): Promise<OrderWithItems | null>;
+    /**
+     * A status change must be an allowed move (canTransition), checked against the order as it is now, inside the
+     * write. `expectStatus`: the status the caller saw; if the order changed since, nothing is saved.
+     * Returns null when the order doesn't exist or the change was refused.
+     */
+    update(id: string, patch: OrderPatch, opts?: { expectStatus?: OrderStatus }): Promise<OrderWithItems | null>;
     /** Orders something happened to since this time (for messages that were missed). */
     withEventsSince(iso: string): Promise<OrderWithItems[]>;
     /** Puts the order's stock back. Does nothing (returns false) if it was already done. */

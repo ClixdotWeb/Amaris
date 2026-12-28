@@ -1,4 +1,4 @@
-import type { OrderStatus } from "@/types";
+import type { Order, OrderStatus } from "@/types";
 
 /**
  * Which status an order may move to from each status. Checked on the server for every change.
@@ -33,6 +33,12 @@ export function shouldRestock(from: OrderStatus, to: OrderStatus) {
   const notSent = from === "paid" || from === "processing";
   return (to === "cancelled" && from !== "pending_payment") || (to === "refunded" && notSent);
 }
+
+/**
+ * When an order counts as a sale: the payment time. Orders paid before paid_at existed stored the payment time in
+ * created_at, and unpaid orders have no payment time, so both fall back to created_at.
+ */
+export const salesAt = (o: Pick<Order, "created_at" | "paid_at">) => o.paid_at ?? o.created_at;
 
 /** Midnight today in India (IST), as an ISO string. */
 export function istStartOfToday(now = new Date()) {

@@ -5,9 +5,9 @@ import { LOW_STOCK_THRESHOLD, type AdminDb, type CodReplyResult, type CustomerAc
 import type { DevCustomer, DevData } from "./store";
 import { mutateStore, readStore } from "../store";
 import { addEvent, orderWithItems, paginate, statusOf, variantLabel, withRelations } from "./helpers";
-import { expireUnpaid, moveStock, shortItems } from "./stock";
+import { couponUsedUp, expireUnpaid, moveStock, shortItems } from "./stock";
 import { effectivePrice } from "@/lib/pricing";
-import { SALE_STATUSES } from "@/lib/admin/orderStatus";
+import { SALE_STATUSES, salesAt } from "@/lib/admin/orderStatus";
 import { istDay } from "@/lib/admin/dates";
 import { indianPhone } from "@/lib/notifications/phone";
 
@@ -77,7 +77,7 @@ function customerRow(d: DevData, c: DevCustomer): CustomerRow {
     notes: c.notes ?? null,
     orders: orders.length,
     spent: paid.reduce((s, o) => s + o.total, 0),
-    last_order_at: orders.map((o) => o.created_at).sort().at(-1) ?? null,
+    last_order_at: orders.map(salesAt).sort().at(-1) ?? null,
   };
 }
 
@@ -91,7 +91,7 @@ function productionRows(d: DevData): ProductionRow[] {
       rows.push({
         item: { ...item, production_status: item.production_status ?? "not_started" },
         order: { id: o.id, order_number: o.order_number, created_at: o.created_at, status: o.status, customer: o.shipping_address.full_name, phone: o.phone },
-        due_at: new Date(new Date(o.created_at).getTime() + PRODUCTION_DAYS * DAY).toISOString(),
+        due_at: new Date(new Date(salesAt(o)).getTime() + PRODUCTION_DAYS * DAY).toISOString(),
       });
     }
   }
@@ -447,7 +447,7 @@ export const extra: Pick<
       return {
         item: { ...item, production_status: item.production_status ?? "not_started" },
         order: { id: o.id, order_number: o.order_number, created_at: o.created_at, status: o.status, customer: o.shipping_address.full_name, phone: o.phone },
-        due_at: new Date(new Date(o.created_at).getTime() + PRODUCTION_DAYS * DAY).toISOString(),
+        due_at: new Date(new Date(salesAt(o)).getTime() + PRODUCTION_DAYS * DAY).toISOString(),
       };
     },
     async update(itemId, patch) {
@@ -469,7 +469,7 @@ export const extra: Pick<
   reports: {
     async sales(fromIso, toIso) {
       const d = await readStore();
-      const orders = d.orders.filter((o) => SALE_STATUSES.includes(o.status) && o.created_at >= fromIso && o.created_at <= toIso);
+      const orders = d.orders.filter((o) => SALE_STATUSES.includes(o.status) && salesAt(o) >= fromIso && salesAt(o) <= toIso);
       const ids = new Set(orders.map((o) => o.id));
       const items = d.order_items.filter((i) => ids.has(i.order_id));
 
@@ -477,7 +477,7 @@ export const extra: Pick<
       for (let t = new Date(fromIso).getTime(); t <= new Date(toIso).getTime(); t += DAY) days.set(istDay(new Date(t).toISOString()), { revenue: 0, orders: 0 });
       days.set(istDay(toIso), days.get(istDay(toIso)) ?? { revenue: 0, orders: 0 });
       for (const o of orders) {
-        const k = istDay(o.created_at);
+        const k = istDay(salesAt(o));
         const v = days.get(k) ?? { revenue: 0, orders: 0 };
         v.revenue += o.total;
         v.orders++;
@@ -599,8 +599,17 @@ export const extra: Pick<
           if (o.customer_id && !customer) throw new StoreError("Please log in again.");
           if (customer?.is_blocked || d.customers.some((c) => c.is_blocked && c.email.toLowerCase() === email))
             throw new StoreError("We can't take orders from this account. Please contact us.");
+          // "Place order" pressed again (back button, double tap) with nothing changed: the same unpaid order
+          if (o.checkout_hash && o.reuse_ids?.length) {
+            const same = d.orders.find(
+              (x) => o.reuse_ids!.includes(x.id) && x.status === "pending_payment" && x.checkout_hash === o.checkout_hash && x.email === email,
+            );
+            if (same) return { ok: true as const, id: same.id, order_number: same.order_number, reused: true };
+          }
           const short = shortItems(d, o.items, email);
           if (short.length) throw new StoreError(`${short.join(", ")} ${short.length === 1 ? "does" : "do"} not have enough stock.`);
+          // Checked again here, one order at a time: uses so far + other customers paying with it right now
+          if (o.coupon_code && couponUsedUp(d, o.coupon_code, email)) throw new StoreError(`Coupon ${o.coupon_code}: This code has been fully used.`);
           if (!customer) {
             customer = { id: randomUUID(), full_name: o.full_name, email, phone: o.phone, created_at: new Date().toISOString(), is_blocked: false, notes: null };
             d.customers.push(customer);
@@ -636,6 +645,8 @@ export const extra: Pick<
             whatsapp_consent_at: o.whatsapp_consent ? new Date().toISOString() : null,
             cart_id: o.cart_id,
             by_account: !!o.customer_id,
+            checkout_hash: o.checkout_hash ?? null,
+            paid_at: null,
             created_at: new Date().toISOString(),
           });
           for (const it of o.items)
@@ -662,6 +673,12 @@ export const extra: Pick<
         const lines = d.order_items.filter((i) => i.order_id === id);
         const short = shortItems(d, lines, o.email);
         if (cod && short.length) return { status: "out_of_stock", error: `Sorry, ${short.join(", ")} just sold out.` };
+        const coupon = o.coupon_code ? d.coupons.find((x) => x.code === o.coupon_code) : undefined;
+        const couponOver = !!coupon && coupon.usage_limit != null && coupon.used_count >= coupon.usage_limit;
+        // Cash on delivery isn't paid yet, so it can still be refused; an online payment at the discount already happened
+        if (cod && couponOver) return { status: "refused", error: `Coupon ${coupon!.code} has just been fully used. Please place the order again without it.` };
+        if (couponOver)
+          o.admin_notes = [o.admin_notes, `Coupon ${coupon!.code} was used beyond its limit of ${coupon!.usage_limit} (paid before the limit was reached elsewhere).`].filter(Boolean).join("\n");
         if (short.length)
           o.admin_notes = [o.admin_notes, `Paid, but not enough stock for: ${short.join(", ")}. Get more, or refund those items.`].filter(Boolean).join("\n");
         // Cash on delivery: confirmed now, the money is collected by India Post on delivery
@@ -672,15 +689,12 @@ export const extra: Pick<
           o.cod_fee = cod.fee;
           o.total += cod.fee;
         }
-        o.created_at = new Date().toISOString(); // counts as today's sale
+        o.paid_at = new Date().toISOString(); // counts as a sale from now (created_at stays the time it was placed)
         if (cod) o.cod_confirmation = "pending";
         addEvent(o, cod ? "order_cod" : "order_paid");
         moveStock(d, id, -1, "sale", o.order_number);
-        if (o.coupon_code) {
-          const c = d.coupons.find((x) => x.code === o.coupon_code);
-          if (c) c.used_count++;
-        }
-        return { status: "paid", order: orderWithItems(d, id)!, short };
+        if (coupon) coupon.used_count++;
+        return { status: "paid", order: orderWithItems(d, id)!, short, ...(couponOver ? { couponOver: coupon!.code } : {}) };
       });
     },
     async paymentFailed(id) {
@@ -744,7 +758,7 @@ export const extra: Pick<
       if (!c) return [];
       return d.orders
         .filter((o) => o.user_id === customerId && o.status !== "pending_payment" && (o.by_account || !!c.email_verified_at))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .sort((a, b) => salesAt(b).localeCompare(salesAt(a)))
         .map((o) => orderWithItems(d, o.id)!);
     },
   },

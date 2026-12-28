@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight, ImageOff, PackageCheck, Plus, ShoppingBag } from "lucide-react";
 import { db, LOW_STOCK_THRESHOLD } from "@/lib/db";
 import { formatINR } from "@/lib/format";
-import { SALE_STATUSES, istStartOfToday } from "@/lib/admin/orderStatus";
+import { SALE_STATUSES, istStartOfToday, salesAt } from "@/lib/admin/orderStatus";
 import { istDay } from "@/lib/admin/dates";
 import { getAdmin } from "@/lib/admin/guard";
 import { Badge, EmptyState, Section } from "@/components/admin/ui";
@@ -41,7 +41,7 @@ export default async function AdminDashboard() {
   const days: DayPoint[] = Array.from({ length: 7 }, (_, i) => {
     const start = new Date(new Date(weekStart).getTime() + i * DAY_MS);
     const day = istDay(start.toISOString());
-    const ofDay = sales.filter((o) => istDay(o.created_at) === day);
+    const ofDay = sales.filter((o) => istDay(salesAt(o)) === day);
     return {
       day,
       label: start.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" }),
@@ -49,7 +49,7 @@ export default async function AdminDashboard() {
       revenue: ofDay.reduce((s, o) => s + o.total, 0),
     };
   });
-  const lastWeekRevenue = sales.filter((o) => o.created_at < weekStart).reduce((s, o) => s + o.total, 0);
+  const lastWeekRevenue = sales.filter((o) => salesAt(o) < weekStart).reduce((s, o) => s + o.total, 0);
   const toDispatch = fresh + preparing;
   const soldOut = lowStock.filter((r) => r.stock <= 0).length;
   const date = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });

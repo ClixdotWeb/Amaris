@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { listMyOrders } from "@/lib/data/orders";
 import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
 import { formatDate, formatINR } from "@/lib/format";
+import { salesAt } from "@/lib/admin/orderStatus";
 
 export const metadata = { title: "My Account" };
 
@@ -42,7 +43,7 @@ export default async function AccountPage() {
               <li key={o.id}>
                 <Link href={`/account/orders/${o.id}`} className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm hover:bg-cream/50">
                   <span className="font-medium">{o.order_number}</span>
-                  <span className="text-muted">{formatDate(o.created_at)}</span>
+                  <span className="text-muted">{formatDate(salesAt(o))}</span>
                   <span>{formatINR(o.total)}</span>
                   <OrderStatusLabel status={o.status} />
                 </Link>

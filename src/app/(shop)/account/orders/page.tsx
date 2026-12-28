@@ -2,6 +2,7 @@ import Link from "next/link";
 import { listMyOrders } from "@/lib/data/orders";
 import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
 import { formatDate, formatINR } from "@/lib/format";
+import { salesAt } from "@/lib/admin/orderStatus";
 
 export const metadata = { title: "My orders" };
 
@@ -31,7 +32,7 @@ export default async function MyOrdersPage() {
               {orders.map((o) => (
                 <tr key={o.id}>
                   <td><Link href={`/account/orders/${o.id}`}>{o.order_number}</Link></td>
-                  <td>{formatDate(o.created_at)}</td>
+                  <td>{formatDate(salesAt(o))}</td>
                   <td>{o.items.length}</td>
                   <td>{formatINR(o.total)}</td>
                   <td><OrderStatusLabel status={o.status} /></td>

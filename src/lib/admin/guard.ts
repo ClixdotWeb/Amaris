@@ -2,18 +2,21 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ADMIN_COOKIE, verifySessionToken } from "./session";
-import { isAdminEmail } from "./accounts";
+import { db } from "@/lib/db";
+import { ADMIN_COOKIE, passwordFingerprint, verifySessionToken } from "./session";
 
 export type Admin = { email: string };
 
 /**
- * The logged-in admin, or null. The account must still exist, so removing an admin ends their access at once.
- * Cached per request (layout + page + action share one check).
+ * The logged-in admin, or null. The account must still exist with the same password it had at sign-in, so removing
+ * an admin or changing their password ends their sessions at once. (Sessions from before this check have no
+ * fingerprint and must sign in again.) Cached per request (layout + page + action share one check).
  */
 export const getAdmin = cache(async (): Promise<Admin | null> => {
   const session = await verifySessionToken((await cookies()).get(ADMIN_COOKIE)?.value);
-  if (!session || !(await isAdminEmail(session.email))) return null;
+  if (!session?.v) return null;
+  const account = await db.admins.findByEmail(session.email);
+  if (!account?.password_hash || (await passwordFingerprint(account.password_hash)) !== session.v) return null;
   return { email: session.email };
 });
 

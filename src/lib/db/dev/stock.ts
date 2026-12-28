@@ -57,6 +57,20 @@ export function shortItems(d: DevData, lines: Line[], email: string): string[] {
   return [...need].filter(([k, n]) => round(n.amount + (held.get(k) ?? 0)) > round(n.stock)).map(([, n]) => n.name);
 }
 
+/**
+ * Has this coupon reached its usage limit? Counts paid uses plus unpaid orders other customers placed with it in the
+ * last few minutes (they are paying right now), like stock holds. Codes without a limit are never used up.
+ */
+export function couponUsedUp(d: DevData, code: string, email: string): boolean {
+  const c = d.coupons.find((x) => x.code === code);
+  if (!c || c.usage_limit == null) return false;
+  const since = new Date(Date.now() - HOLD_MS).toISOString();
+  const held = d.orders.filter(
+    (o) => o.status === "pending_payment" && o.coupon_code === code && o.created_at >= since && o.email.toLowerCase() !== email.toLowerCase(),
+  ).length;
+  return c.used_count + held >= c.usage_limit;
+}
+
 /** Takes an order's items out of stock (-1) or puts them back (1), and records each change. */
 export function moveStock(d: DevData, orderId: string, dir: 1 | -1, reason: StockMovement["reason"], note: Order["order_number"]) {
   for (const it of d.order_items.filter((i) => i.order_id === orderId)) {

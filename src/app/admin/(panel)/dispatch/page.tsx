@@ -8,6 +8,7 @@ import { DataTable } from "@/components/admin/DataTable";
 import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
 import { DispatchRowForm, MarkPackedButton } from "./DispatchRowForm";
 import type { OrderWithItems } from "@/types";
+import { salesAt } from "@/lib/admin/orderStatus";
 
 export const metadata = { title: "Dispatch" };
 
@@ -72,7 +73,7 @@ export default async function DispatchPage({ searchParams }: { searchParams: Pro
               cell: (o) => (
                 <span>
                   <Link href={`/admin/orders/${o.id}`} className="font-medium">{o.order_number}</Link>
-                  <span className="block text-xs whitespace-nowrap text-muted">{formatDate(o.created_at)}</span>
+                  <span className="block text-xs whitespace-nowrap text-muted">{formatDate(salesAt(o))}</span>
                 </span>
               ),
             },

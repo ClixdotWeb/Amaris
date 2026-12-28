@@ -17,6 +17,13 @@ export async function confirmOrder(orderId: string, paymentRef: string, cod?: { 
         `${r.order.order_number} is paid, but there isn't enough stock for: ${r.short.join(", ")}.\nGet more, or refund those items in Razorpay (payment ${r.order.razorpay_payment_id}).`,
         r.order.id,
       );
+    if (r.couponOver)
+      notify.shop(
+        `coupon:${r.order.id}`,
+        `Coupon over its limit on ${r.order.order_number}`,
+        `${r.order.order_number} is paid with coupon ${r.couponOver}, which had already reached its usage limit. The discount was kept because the payment was already made.`,
+        r.order.id,
+      );
   } else if (r.status === "attention") {
     notify.shop(
       `payment:${paymentRef}`,

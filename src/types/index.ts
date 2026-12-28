@@ -200,6 +200,14 @@ export interface Order {
   events?: OrderEvent[];
   /** Placed while signed in to the account (false / missing = as a guest with this email) */
   by_account?: boolean;
+  /**
+   * When payment (or cash on delivery) confirmed the order. Missing on unpaid orders, and on orders paid before
+   * this field existed: those had created_at moved to the payment time instead. Use salesAt() to read either.
+   */
+  paid_at?: string | null;
+  /** Fingerprint of what was checked out, so pressing "Place order" again reuses the same unpaid order. */
+  checkout_hash?: string | null;
+  /** When the order was placed (before payment). */
   created_at: string;
 }
 

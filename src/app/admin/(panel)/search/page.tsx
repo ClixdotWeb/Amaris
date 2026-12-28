@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { formatDate, formatINR } from "@/lib/format";
 import { Card, EmptyState, PageHeader } from "@/components/admin/ui";
 import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
+import { salesAt } from "@/lib/admin/orderStatus";
 
 export const metadata = { title: "Search" };
 
@@ -43,7 +44,7 @@ export default async function AdminSearchPage({ searchParams }: { searchParams: 
                     <Link href={`/admin/orders/${o.id}`} className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-cream/60">
                       <span>
                         <span className="text-maroon">{o.order_number}</span> · {o.shipping_address.full_name}
-                        <span className="block text-xs text-muted">{formatDate(o.created_at)} · {formatINR(o.total)}</span>
+                        <span className="block text-xs text-muted">{formatDate(salesAt(o))} · {formatINR(o.total)}</span>
                       </span>
                       <OrderStatusLabel status={o.status} />
                     </Link>

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { getUser } from "@/lib/auth";
 import { clientIp } from "@/lib/clientIp";
+import { fromOwnSite } from "@/lib/sameOrigin";
 import { rateLimit } from "@/lib/admin/rateLimit";
 import { CART_COOKIE, CART_COOKIE_DAYS, restoreCart, saveCart, saveCartSchema } from "@/lib/notifications/carts";
 
@@ -9,6 +10,7 @@ export const dynamic = "force-dynamic";
 
 /** Copies the browser's cart for the one reminder (src/lib/notifications/carts.ts says when it is kept). */
 export async function POST(req: Request) {
+  if (!fromOwnSite(req)) return NextResponse.json({ ok: false }, { status: 403 });
   if (!rateLimit(`cart:${await clientIp()}`, 120, 600).ok) return NextResponse.json({ ok: false }, { status: 429 });
   const parsed = saveCartSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ ok: false }, { status: 400 });

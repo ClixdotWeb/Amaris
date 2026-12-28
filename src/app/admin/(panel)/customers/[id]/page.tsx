@@ -11,6 +11,7 @@ import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
 import { setCustomerBlocked } from "../actions";
 import { NotesForm } from "./NotesForm";
 import type { OrderWithItems } from "@/types";
+import { salesAt } from "@/lib/admin/orderStatus";
 
 export const metadata = { title: "Customer" };
 
@@ -72,7 +73,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                 cell: (o) => (
                   <span>
                     <Link href={`/admin/orders/${o.id}`} className="font-medium">{o.order_number}</Link>
-                    <span className="block text-xs text-muted">{formatDate(o.created_at)}</span>
+                    <span className="block text-xs text-muted">{formatDate(salesAt(o))}</span>
                   </span>
                 ),
               },

@@ -5,7 +5,8 @@
 export const ADMIN_COOKIE = "amaris_admin";
 export const ADMIN_SESSION_HOURS = 12;
 
-export type AdminSession = { email: string; exp: number };
+/** v: fingerprint of the admin's password hash when they signed in; a new password ends older sessions (see guard.ts). */
+export type AdminSession = { email: string; exp: number; v?: string };
 
 const enc = new TextEncoder();
 
@@ -27,10 +28,18 @@ async function key(s: string) {
   return crypto.subtle.importKey("raw", enc.encode(s), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
 }
 
-export async function createSessionToken(email: string): Promise<string> {
+/** Short keyed fingerprint of a password hash (never the hash itself), stored in the session. */
+export async function passwordFingerprint(passwordHash: string): Promise<string> {
   const s = secret();
   if (!s) throw new Error("ADMIN_SESSION_SECRET is missing or shorter than 32 characters.");
-  const payload: AdminSession = { email, exp: Date.now() + ADMIN_SESSION_HOURS * 3_600_000 };
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await key(s), enc.encode(`admin-password.${passwordHash}`)));
+  return b64url(sig).slice(0, 22);
+}
+
+export async function createSessionToken(email: string, passwordHash: string): Promise<string> {
+  const s = secret();
+  if (!s) throw new Error("ADMIN_SESSION_SECRET is missing or shorter than 32 characters.");
+  const payload: AdminSession = { email, exp: Date.now() + ADMIN_SESSION_HOURS * 3_600_000, v: await passwordFingerprint(passwordHash) };
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await key(s), enc.encode(body)));
   return `${body}.${b64url(sig)}`;

@@ -45,8 +45,10 @@ export async function adminLogin(_: LoginState, form: FormData): Promise<LoginSt
     return { error: "Incorrect email or password." };
   }
   clearFailures(key);
+  const secretHash = (await db.admins.findByEmail(admin.email))?.password_hash;
+  if (!secretHash) return { error: "Incorrect email or password." };
 
-  (await cookies()).set(ADMIN_COOKIE, await createSessionToken(admin.email), {
+  (await cookies()).set(ADMIN_COOKIE, await createSessionToken(admin.email, secretHash), {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",

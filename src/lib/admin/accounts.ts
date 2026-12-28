@@ -42,7 +42,3 @@ export async function checkAdminCredentials(email: string, password: string): Pr
   void _secret;
   return account;
 }
-
-export async function isAdminEmail(email: string) {
-  return (await db.admins.findByEmail(email)) !== null;
-}

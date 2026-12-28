@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Mail, MapPin, Phone, Receipt } from "lucide-react";
 import { db } from "@/lib/db";
 import { formatDate, formatINR } from "@/lib/format";
-import { DISPATCHABLE_STATUSES, ORDER_TRANSITIONS } from "@/lib/admin/orderStatus";
+import { DISPATCHABLE_STATUSES, ORDER_TRANSITIONS, salesAt } from "@/lib/admin/orderStatus";
 import { Badge, Card, PageHeader } from "@/components/admin/ui";
 import { OrderStatusLabel } from "@/components/account/OrderStatusLabel";
 import { TrackingInfo } from "@/components/account/TrackingInfo";
@@ -140,7 +140,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               <p className="flex items-start gap-3 text-muted">
                 <Receipt size={16} strokeWidth={1.4} className="mt-0.5 shrink-0 text-gold" aria-hidden />
                 <span className="break-all">
-                  {order.payment_method === "cod" ? `Cash on delivery: collect ${formatINR(order.total)}` : `Razorpay ${order.razorpay_payment_id ?? "—"}`} · {formatDate(order.created_at)}
+                  {order.payment_method === "cod" ? `Cash on delivery: collect ${formatINR(order.total)}` : `Razorpay ${order.razorpay_payment_id ?? "—"}`} · {formatDate(salesAt(order))}
                 </span>
               </p>
             </div>

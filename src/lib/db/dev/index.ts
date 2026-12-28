@@ -7,6 +7,7 @@ import { mutateStore, readStore } from "../store";
 import { extra } from "./extra";
 import { addEvent, applyStatus, orderWithItems, paginate, statusOf, stockOf, variantLabel, withRelations } from "./helpers";
 import { moveStock } from "./stock";
+import { canTransition, salesAt } from "@/lib/admin/orderStatus";
 
 const MAX_IMAGES = 15;
 
@@ -351,7 +352,7 @@ const core: Omit<AdminDb, keyof typeof extra> = {
             o.shipping_address.full_name.toLowerCase().includes(q) ||
             (!!digits && digits.length >= 4 && o.phone.replace(/\D/g, "").includes(digits)),
         )
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .sort((a, b) => salesAt(b).localeCompare(salesAt(a)))
         .map((o) => o.id);
       const page = paginate(ids, f.page, f.pageSize);
       return { ...page, rows: page.rows.map((id) => orderWithItems(d, id)!) };
@@ -364,8 +365,8 @@ const core: Omit<AdminDb, keyof typeof extra> = {
     async createdSince(iso) {
       const d = await readStore();
       return d.orders
-        .filter((o) => o.created_at >= iso)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at))
+        .filter((o) => salesAt(o) >= iso)
+        .sort((a, b) => salesAt(b).localeCompare(salesAt(a)))
         .map((o) => orderWithItems(d, o.id)!);
     },
 
@@ -373,10 +374,13 @@ const core: Omit<AdminDb, keyof typeof extra> = {
       return (await readStore()).orders.filter((o) => statuses.includes(o.status)).length;
     },
 
-    async update(id, patch) {
+    async update(id, patch, opts) {
       return await mutateStore((d) => {
         const o = d.orders.find((x) => x.id === id);
         if (!o) return null;
+        // Checked here, inside the one-at-a-time write, so two admins acting at once can't make a disallowed move
+        if (opts?.expectStatus && o.status !== opts.expectStatus) return null;
+        if (patch.status && !canTransition(o.status, patch.status)) return null;
         const before = { ...o };
         Object.assign(o, patch);
         // What the customer is told about (src/lib/notifications)
