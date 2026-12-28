@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { realSiteHost } from "./src/lib/indexing";
 
 const prod = process.env.NODE_ENV === "production";
 const cloudinary = "https://res.cloudinary.com https://api.cloudinary.com";
@@ -28,7 +29,15 @@ const nextConfig: NextConfig = {
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   async headers() {
+    // Search engines: noindex everywhere except the real domain (none yet while the site URL is the temporary address)
+    const real = realSiteHost();
+    const noindex = {
+      source: "/:path*",
+      ...(real ? { missing: [{ type: "host" as const, value: real.replace(/\./g, "\\.") }] } : {}),
+      headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+    };
     return [
+      noindex,
       {
         source: "/:path*",
         headers: [
