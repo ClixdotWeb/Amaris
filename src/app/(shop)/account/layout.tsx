@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { requireUser } from "@/lib/auth";
+import { SignOutForm } from "@/components/account/SignOutForm";
 import { PageHeader } from "@/components/layout/PageHeader";
 
 const links = [
@@ -27,9 +28,9 @@ export default async function AccountLayout({ children }: { children: React.Reac
               </li>
             ))}
             <li>
-              <form method="post" action="/auth/signout">
+              <SignOutForm>
                 <button type="submit" className="px-4 py-2.5 text-sm text-muted hover:text-sale">Log out</button>
-              </form>
+              </SignOutForm>
             </li>
           </ul>
         </nav>

@@ -56,22 +56,29 @@ export function CheckoutForm({
 
   // Back from the payment page brings the customer here again: what they typed is kept for this tab (the two
   // confirmation ticks are asked again). Saved only after it was read back, so the empty start never overwrites it.
+  // Only ever given back to the same person: the signed-in account, or a guest (never one account's details to another).
+  const owner = signedIn ? initialEmail.trim().toLowerCase() : "guest";
   const [detailsLoaded, setDetailsLoaded] = useState(false);
   useEffect(() => {
     try {
-      const saved = JSON.parse(sessionStorage.getItem(CHECKOUT_DETAILS_KEY) ?? "null") as { address?: ShippingAddress; email?: string; notes?: string } | null;
+      const saved = JSON.parse(sessionStorage.getItem(CHECKOUT_DETAILS_KEY) ?? "null") as { owner?: string; address?: ShippingAddress; email?: string; notes?: string } | null;
+      if (saved && saved.owner !== owner) {
+        sessionStorage.removeItem(CHECKOUT_DETAILS_KEY);
+        setDetailsLoaded(true);
+        return;
+      }
       if (saved?.address && typeof saved.address === "object") setAddress({ ...EMPTY, ...saved.address });
       if (typeof saved?.email === "string" && saved.email) setEmail(saved.email);
       if (typeof saved?.notes === "string") setNotes(saved.notes);
     } catch {}
     setDetailsLoaded(true);
-  }, []);
+  }, [owner]);
   useEffect(() => {
     if (!detailsLoaded) return;
     try {
-      sessionStorage.setItem(CHECKOUT_DETAILS_KEY, JSON.stringify({ address, email, notes }));
+      sessionStorage.setItem(CHECKOUT_DETAILS_KEY, JSON.stringify({ owner, address, email, notes }));
     } catch {}
-  }, [detailsLoaded, address, email, notes]);
+  }, [detailsLoaded, owner, address, email, notes]);
   const [confirmedAddress, setConfirmedAddress] = useState(false);
   const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   // Never ticked for the customer: they have to agree to WhatsApp messages themselves

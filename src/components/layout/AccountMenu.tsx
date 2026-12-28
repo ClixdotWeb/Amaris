@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { SignOutForm } from "@/components/account/SignOutForm";
 import { usePathname } from "next/navigation";
 import { User, X, ArrowRight } from "lucide-react";
 import { AuthForm } from "@/app/(shop)/(auth)/AuthForm";
@@ -83,11 +84,11 @@ export function AccountMenu({ email, className = "" }: { email: string | null; c
                 </li>
               ))}
             </ul>
-            <form method="post" action="/auth/signout" className="border-t border-sand px-6 py-4">
+            <SignOutForm className="border-t border-sand px-6 py-4">
               <button type="submit" className="text-[11px] tracking-[0.18em] text-muted uppercase transition-colors hover:text-sale">
                 Log out
               </button>
-            </form>
+            </SignOutForm>
           </>
         ) : (
           <div className="border-t border-sand px-6 pt-5 pb-6">
