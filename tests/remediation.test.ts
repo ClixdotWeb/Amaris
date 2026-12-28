@@ -319,6 +319,43 @@ describe("H-2 online payment only while the coupon and stock are still free", ()
   });
 });
 
+describe("A hold can't be restarted for ever (stock / coupon blocking)", () => {
+  /** Placed `placedMin` minutes ago, its last hold started `heldMin` minutes ago (ended). */
+  const ageTo = (id: string, placedMin: number, heldMin: number) =>
+    mutateStore((d) => {
+      const o = d.orders.find((x) => x.id === id)!;
+      o.created_at = new Date(Date.now() - placedMin * 60_000).toISOString();
+      o.held_at = new Date(Date.now() - heldMin * 60_000).toISOString();
+    });
+
+  it("opening the payment again 50 minutes after placing doesn't hold the last piece again", async () => {
+    await setStock(1);
+    const x = await db.shop.createOrder(order("x@example.com"));
+    if (!x.ok) throw new Error(x.error);
+    await ageTo(x.id, 50, 25);
+    expect(await db.shop.holdForPayment(x.id)).toEqual({ ok: true }); // may still pay while nobody else holds it
+    expect((await db.shop.createOrder(order("y@example.com"))).ok).toBe(true); // …but it no longer blocks others
+  });
+
+  it("placing it again 50 minutes later doesn't hold the single-use coupon again", async () => {
+    await addCoupon("LONGHOLD", 1);
+    const x = await db.shop.createOrder({ ...withCoupon("x@example.com", "LONGHOLD"), checkout_hash: "hl" });
+    if (!x.ok) throw new Error(x.error);
+    await ageTo(x.id, 50, 25);
+    expect(await db.shop.createOrder({ ...withCoupon("x@example.com", "LONGHOLD"), checkout_hash: "hl", reuse_ids: [x.id] })).toMatchObject({ ok: true, id: x.id });
+    expect((await db.shop.createOrder(withCoupon("y@example.com", "LONGHOLD"))).ok).toBe(true);
+  });
+
+  it("within 40 minutes of placing, the hold still restarts (normal retry)", async () => {
+    await setStock(1);
+    const x = await db.shop.createOrder(order("x@example.com"));
+    if (!x.ok) throw new Error(x.error);
+    await ageTo(x.id, 30, 25);
+    expect(await db.shop.holdForPayment(x.id)).toEqual({ ok: true });
+    expect((await db.shop.createOrder(order("y@example.com"))).ok).toBe(false);
+  });
+});
+
 describe("M-1 double click on Continue to payment", () => {
   const A1 = "attempt-aaaaaaaaaaaaaaaaaaaa";
   it("two requests at the same moment from one checkout give one order", async () => {

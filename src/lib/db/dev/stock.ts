@@ -34,6 +34,14 @@ const keyOf = (at: { p: Product; v: ProductVariant | null }) => at.v?.id ?? at.p
 /** When an unpaid order's hold on stock and its coupon started: placed, or last reused (see createOrder). */
 const heldSince = (o: Pick<Order, "created_at" | "held_at">) => o.held_at ?? o.created_at;
 
+/** A hold may be restarted only this long after the order was placed, so one order can't block stock or a coupon for ever. */
+const RESTART_WITHIN_MS = 40 * 60_000;
+
+/** The customer is paying (again) now: hold the items and coupon again, unless the order is too old for that. */
+export function restartHold(o: Pick<Order, "created_at" | "held_at">) {
+  if (Date.now() - new Date(o.created_at).getTime() <= RESTART_WITHIN_MS) o.held_at = new Date().toISOString();
+}
+
 /** Names of the lines there isn't enough stock for, counting all lines together and what other customers are paying for now. */
 export function shortItems(d: DevData, lines: Line[], email: string, exceptOrderId?: string): string[] {
   const held = new Map<string, number>();

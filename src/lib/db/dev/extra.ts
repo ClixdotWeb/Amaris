@@ -5,7 +5,7 @@ import { LOW_STOCK_THRESHOLD, type AdminDb, type CodReplyResult, type CustomerAc
 import type { DevCustomer, DevData } from "./store";
 import { mutateStore, readStore } from "../store";
 import { addEvent, orderWithItems, paginate, statusOf, variantLabel, withRelations } from "./helpers";
-import { couponHeldUp, couponUsedUp, expireUnpaid, moveStock, shortItems } from "./stock";
+import { couponHeldUp, couponUsedUp, expireUnpaid, moveStock, restartHold, shortItems } from "./stock";
 import { effectivePrice } from "@/lib/pricing";
 import { SALE_STATUSES, salesAt } from "@/lib/admin/orderStatus";
 import { istDay } from "@/lib/admin/dates";
@@ -617,7 +617,7 @@ export const extra: Pick<
               !shortItems(d, d.order_items.filter((i) => i.order_id === same.id), email, same.id).length &&
               !(same.coupon_code && couponUsedUp(d, same.coupon_code, email, same.id));
             if (same && stillFree) {
-              same.held_at = new Date().toISOString(); // the customer is paying again now: hold its items and coupon again
+              restartHold(same); // the customer is paying again now: hold its items and coupon again (up to 40 min after placing)
               return { ok: true as const, id: same.id, order_number: same.order_number, reused: true };
             }
           }
@@ -763,7 +763,7 @@ export const extra: Pick<
         if (short.length) return { ok: false, error: `Sorry, ${short.join(", ")} just sold out.` };
         if (o.coupon_code && couponUsedUp(d, o.coupon_code, o.email, id))
           return { ok: false, error: `Coupon ${o.coupon_code} has just been fully used. Please place the order again without it.` };
-        o.held_at = new Date().toISOString();
+        restartHold(o);
         return { ok: true };
       });
     },
