@@ -476,6 +476,8 @@ export interface AdminDb {
     /** Refuses to remove the last admin. */
     remove(id: string): Promise<{ ok: true; removed: AdminAccount } | { ok: false; error: string }>;
     touchLogin(id: string): Promise<void>;
+    /** New password hash for one admin (their other sessions end, see guard.ts). False if the admin doesn't exist. */
+    setPassword(id: string, passwordHash: string): Promise<boolean>;
   };
   activity: {
     log(e: NewActivity): Promise<void>;

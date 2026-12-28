@@ -470,6 +470,14 @@ const core: Omit<AdminDb, keyof typeof extra> = {
         if (a) a.last_login_at = new Date().toISOString();
       });
     },
+    async setPassword(id, passwordHash) {
+      return mutateStore((d) => {
+        const a = d.admins.find((x) => x.id === id);
+        if (!a) return false;
+        a.password_hash = passwordHash;
+        return true;
+      });
+    },
   },
 
   activity: {

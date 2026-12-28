@@ -6,6 +6,7 @@ import { Badge, Card, EmptyState, PageHeader } from "@/components/admin/ui";
 import { DataTable } from "@/components/admin/DataTable";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { AddAdminForm } from "./AddAdminForm";
+import { ChangePasswordForm } from "./ChangePasswordForm";
 import { removeAdmin } from "./actions";
 import type { AdminAccount } from "@/types";
 
@@ -18,6 +19,10 @@ export default async function AdminUsersPage() {
   return (
     <>
       <PageHeader eyebrow="Settings" title="Admins" description="Everyone here can use the whole dashboard." />
+
+      <Card title="Your password">
+        <ChangePasswordForm />
+      </Card>
 
       <Card title="Add an admin">
         <AddAdminForm />
