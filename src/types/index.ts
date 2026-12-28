@@ -207,6 +207,8 @@ export interface Order {
   paid_at?: string | null;
   /** When the current stock / coupon hold of an unpaid order started (missing = created_at). Restarted when it is reused. */
   held_at?: string | null;
+  /** Random id of the checkout page that sent it: a double click (two requests at once) gets this same order. */
+  attempt_id?: string | null;
   /** Fingerprint of what was checked out, so pressing "Place order" again reuses the same unpaid order. */
   checkout_hash?: string | null;
   /** When the order was placed (before payment). */

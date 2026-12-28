@@ -318,6 +318,47 @@ describe("H-2 online payment only while the coupon and stock are still free", ()
   });
 });
 
+describe("M-1 double click on Continue to payment", () => {
+  const A1 = "attempt-aaaaaaaaaaaaaaaaaaaa";
+  it("two requests at the same moment from one checkout give one order", async () => {
+    const [a, b] = await Promise.all([
+      db.shop.createOrder(order("dbl@example.com", { checkout_hash: "hd", attempt_id: A1 })),
+      db.shop.createOrder(order("dbl@example.com", { checkout_hash: "hd", attempt_id: A1 })),
+    ]);
+    expect(a.ok && b.ok && a.id === b.id).toBe(true);
+    expect((await readStore()).orders).toHaveLength(1);
+  });
+
+  it("never hands one person's order to another because the email (and cart) match", async () => {
+    const a = await db.shop.createOrder(order("same@example.com", { checkout_hash: "hs", attempt_id: A1 }));
+    const b = await db.shop.createOrder(order("same@example.com", { checkout_hash: "hs", attempt_id: "attempt-bbbbbbbbbbbbbbbbbbbb" }));
+    const c = await db.shop.createOrder(order("same@example.com", { checkout_hash: "hs" }));
+    expect(a.ok && b.ok && c.ok).toBe(true);
+    expect(new Set([a, b, c].map((r) => r.ok && r.id)).size).toBe(3);
+  });
+
+  it("the same attempt with a different email or checkout is a new order", async () => {
+    const a = await db.shop.createOrder(order("one@example.com", { checkout_hash: "h1", attempt_id: A1 }));
+    const b = await db.shop.createOrder(order("two@example.com", { checkout_hash: "h1", attempt_id: A1 }));
+    const c = await db.shop.createOrder(order("one@example.com", { checkout_hash: "h2", attempt_id: A1 }));
+    expect(new Set([a, b, c].map((r) => r.ok && r.id)).size).toBe(3);
+  });
+
+  it("the checkout route: two parallel posts from one checkout give one order; an invalid attempt id is refused", async () => {
+    const headers = { "content-type": "application/json", origin: "https://shop.example.com", host: "shop.example.com" };
+    const body = {
+      items: [{ productId: product.id, quantity: 1 }],
+      address: { full_name: "Anu Mathew", phone: "9846012345", line1: "House 1", city: "Pala", state: "Kerala", pincode: "686575", country: "IN" },
+      email: "twice@example.com", acceptedPolicies: true, confirmedAddress: true, attemptId: "c1a2b3c4d5e6f7a8b9c0d1e2",
+    };
+    const post = (b: unknown) => createOrderPost(new Request("https://shop.example.com/api/checkout/create-order", { method: "POST", headers, body: JSON.stringify(b) }));
+    const [r1, r2] = await Promise.all([post(body), post(body)]);
+    const [o1, o2] = (await Promise.all([r1.json(), r2.json()])) as { orderId: string }[];
+    expect(o1.orderId).toBe(o2.orderId);
+    expect((await post({ ...body, attemptId: "bad id!" })).status).toBe(400);
+  });
+});
+
 describe("D-P2-7 reusing an unpaid order", () => {
   it("returns the same unpaid order for the same checkout from the same browser", async () => {
     const first = await db.shop.createOrder(order("r@example.com", { checkout_hash: "h1" }));

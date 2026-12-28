@@ -64,6 +64,8 @@ export const checkoutSchema = z.object({
   acceptedPolicies: z.literal(true),
   confirmedAddress: z.literal(true),
   saveAddress: z.boolean().optional(),
+  /** Random id made once by the checkout page; a double click sends it twice and gets one order */
+  attemptId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional(),
   /** Order updates by WhatsApp: only when the customer ticks it */
   whatsappConsent: z.boolean().optional(),
 });

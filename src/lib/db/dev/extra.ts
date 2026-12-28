@@ -600,9 +600,15 @@ export const extra: Pick<
           if (customer?.is_blocked || d.customers.some((c) => c.is_blocked && c.email.toLowerCase() === email))
             throw new StoreError("We can't take orders from this account. Please contact us.");
           // "Place order" pressed again (back button, double tap) with nothing changed: the same unpaid order
-          if (o.checkout_hash && o.reuse_ids?.length) {
+          // Found by this browser's orders cookie, or by the checkout page's attempt id (a second request sent before the
+          // first one's answer arrived). Never by email alone: another person with the same email gets their own order.
+          if (o.checkout_hash && (o.reuse_ids?.length || o.attempt_id)) {
             const same = d.orders.find(
-              (x) => o.reuse_ids!.includes(x.id) && x.status === "pending_payment" && x.checkout_hash === o.checkout_hash && x.email === email,
+              (x) =>
+                (o.reuse_ids?.includes(x.id) || (!!o.attempt_id && x.attempt_id === o.attempt_id)) &&
+                x.status === "pending_payment" &&
+                x.checkout_hash === o.checkout_hash &&
+                x.email === email,
             );
             // Only while its items and coupon are still free: other customers may hold them now (its own hold may have ended).
             // Otherwise it is not reused, and the checks below decide as for any new order.
@@ -655,6 +661,7 @@ export const extra: Pick<
             cart_id: o.cart_id,
             by_account: !!o.customer_id,
             checkout_hash: o.checkout_hash ?? null,
+            attempt_id: o.attempt_id ?? null,
             paid_at: null,
             created_at: new Date().toISOString(),
           });

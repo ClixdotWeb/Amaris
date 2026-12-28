@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { checkCoupon } from "@/app/(shop)/cart/actions";
 import { DiscountLine } from "@/components/cart/CouponBox";
 import Link from "next/link";
@@ -58,6 +58,10 @@ export function CheckoutForm({
   // Never ticked for the customer: they have to agree to WhatsApp messages themselves
   const [whatsappConsent, setWhatsappConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A second click in the same instant would pass `busy` (React hasn't re-rendered yet): a ref blocks it at once
+  const sending = useRef(false);
+  // One random id per checkout page; the server gives a repeated request with it the same order
+  const attemptId = useRef("");
   const [error, setError] = useState<string | null>(null);
 
   // Coupon applied in the cart (checked again here; the server checks it once more when the order is saved)
@@ -96,6 +100,7 @@ export function CheckoutForm({
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
+    if (sending.current) return;
     setError(null);
     // Say exactly what is missing instead of a button that silently does nothing
     const missing: string[] = [];
@@ -107,7 +112,9 @@ export function CheckoutForm({
       setError(missing.join(" "));
       return;
     }
+    sending.current = true;
     setBusy(true);
+    attemptId.current ||= Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
     try {
       const res = await fetch("/api/checkout/create-order", {
         method: "POST",
@@ -130,6 +137,7 @@ export function CheckoutForm({
           confirmedAddress,
           saveAddress,
           whatsappConsent: whatsappOk && whatsappConsent,
+          attemptId: attemptId.current,
         }),
       });
       const data = await res.json();
@@ -138,6 +146,7 @@ export function CheckoutForm({
       router.push(`/checkout/pay/${data.orderId}${buyNow ? "?buy=now" : ""}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      sending.current = false;
       setBusy(false);
     }
   }

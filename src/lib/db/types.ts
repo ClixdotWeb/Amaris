@@ -261,6 +261,8 @@ export interface NewShopOrder {
   cart_id: string | null;
   /** Fingerprint of the checkout (items, prices, address, contact, options). Same fingerprint = same order. */
   checkout_hash?: string | null;
+  /** The checkout page's random attempt id (double clicks): with the same fingerprint and email, the same order. */
+  attempt_id?: string | null;
   /** Unpaid orders this browser placed: one with the same fingerprint is reused instead of making a new order. */
   reuse_ids?: string[];
 }

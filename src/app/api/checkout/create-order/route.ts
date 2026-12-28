@@ -70,6 +70,7 @@ export async function POST(req: Request) {
     whatsapp_consent: whatsappConsent,
     cart_id: jar.get(CART_COOKIE)?.value.slice(0, 64) ?? null,
     checkout_hash: checkoutHash,
+    attempt_id: input.attemptId ?? null,
     reuse_ids: await readOrdersCookie(jar.get(ORDERS_COOKIE)?.value),
   });
   if (!order.ok) return NextResponse.json({ error: order.error }, { status: 400 });
