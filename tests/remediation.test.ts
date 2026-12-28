@@ -199,6 +199,57 @@ describe("D-P2-8 paid_at", () => {
   });
 });
 
+/** Makes an unpaid order older than the 20-minute hold, as if the customer walked away. */
+const ageOrder = (id: string, minutes = 25) =>
+  mutateStore((d) => void (d.orders.find((o) => o.id === id)!.created_at = new Date(Date.now() - minutes * 60_000).toISOString()));
+const setStock = (qty: number) => mutateStore((d) => void (d.products.find((p) => p.id === product.id)!.stock_qty = qty));
+
+describe("H-1 a reused order respects other customers' holds", () => {
+  it("is not handed back when someone else now holds the last piece", async () => {
+    await setStock(1);
+    const x = await db.shop.createOrder(order("x@example.com", { checkout_hash: "hx" }));
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    expect((await db.shop.createOrder(order("y@example.com"))).ok).toBe(true); // Y holds the last piece now
+    const again = await db.shop.createOrder(order("x@example.com", { checkout_hash: "hx", reuse_ids: [x.id] }));
+    expect(again.ok).toBe(false);
+    expect(!again.ok && again.error).toMatch(/not have enough stock/);
+  });
+
+  it("is not handed back when someone else now holds the single-use coupon", async () => {
+    await addCoupon("SOLO", 1);
+    const x = await db.shop.createOrder({ ...withCoupon("x@example.com", "SOLO"), checkout_hash: "hc" });
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    expect((await db.shop.createOrder(withCoupon("y@example.com", "SOLO"))).ok).toBe(true);
+    const again = await db.shop.createOrder({ ...withCoupon("x@example.com", "SOLO"), checkout_hash: "hc", reuse_ids: [x.id] });
+    expect(again).toEqual({ ok: false, error: "Coupon SOLO: This code has been fully used." });
+  });
+
+  it("is still handed back when nothing is held by anyone else (its own order doesn't count against it)", async () => {
+    await setStock(1);
+    await addCoupon("MINE", 1);
+    const x = await db.shop.createOrder({ ...withCoupon("x@example.com", "MINE"), checkout_hash: "hm" });
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    const again = await db.shop.createOrder({ ...withCoupon("x@example.com", "MINE"), checkout_hash: "hm", reuse_ids: [x.id] });
+    expect(again).toMatchObject({ ok: true, id: x.id, reused: true });
+  });
+
+  it("in parallel: the returning customer and a new customer can't both get the last piece", async () => {
+    await setStock(1);
+    const x = await db.shop.createOrder(order("x@example.com", { checkout_hash: "hp" }));
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    const results = await Promise.all([
+      db.shop.createOrder(order("x@example.com", { checkout_hash: "hp", reuse_ids: [x.id] })),
+      db.shop.createOrder(order("y@example.com")),
+      db.shop.createOrder(order("z@example.com")),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+  });
+});
+
 describe("D-P2-7 reusing an unpaid order", () => {
   it("returns the same unpaid order for the same checkout from the same browser", async () => {
     const first = await db.shop.createOrder(order("r@example.com", { checkout_hash: "h1" }));

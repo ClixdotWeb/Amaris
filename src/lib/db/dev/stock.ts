@@ -31,12 +31,17 @@ function stockAt(d: DevData, it: Line): { p: Product; v: ProductVariant | null; 
 
 const keyOf = (at: { p: Product; v: ProductVariant | null }) => at.v?.id ?? at.p.id;
 
+/** When an unpaid order's hold on stock and its coupon started: placed, or last reused (see createOrder). */
+const heldSince = (o: Pick<Order, "created_at" | "held_at">) => o.held_at ?? o.created_at;
+
 /** Names of the lines there isn't enough stock for, counting all lines together and what other customers are paying for now. */
-export function shortItems(d: DevData, lines: Line[], email: string): string[] {
+export function shortItems(d: DevData, lines: Line[], email: string, exceptOrderId?: string): string[] {
   const held = new Map<string, number>();
   const since = new Date(Date.now() - HOLD_MS).toISOString();
   const others = new Set(
-    d.orders.filter((o) => o.status === "pending_payment" && o.created_at >= since && o.email.toLowerCase() !== email.toLowerCase()).map((o) => o.id),
+    d.orders
+      .filter((o) => o.id !== exceptOrderId && o.status === "pending_payment" && heldSince(o) >= since && o.email.toLowerCase() !== email.toLowerCase())
+      .map((o) => o.id),
   );
   if (others.size)
     for (const it of d.order_items) {
@@ -61,12 +66,12 @@ export function shortItems(d: DevData, lines: Line[], email: string): string[] {
  * Has this coupon reached its usage limit? Counts paid uses plus unpaid orders other customers placed with it in the
  * last few minutes (they are paying right now), like stock holds. Codes without a limit are never used up.
  */
-export function couponUsedUp(d: DevData, code: string, email: string): boolean {
+export function couponUsedUp(d: DevData, code: string, email: string, exceptOrderId?: string): boolean {
   const c = d.coupons.find((x) => x.code === code);
   if (!c || c.usage_limit == null) return false;
   const since = new Date(Date.now() - HOLD_MS).toISOString();
   const held = d.orders.filter(
-    (o) => o.status === "pending_payment" && o.coupon_code === code && o.created_at >= since && o.email.toLowerCase() !== email.toLowerCase(),
+    (o) => o.id !== exceptOrderId && o.status === "pending_payment" && o.coupon_code === code && heldSince(o) >= since && o.email.toLowerCase() !== email.toLowerCase(),
   ).length;
   return c.used_count + held >= c.usage_limit;
 }

@@ -205,6 +205,8 @@ export interface Order {
    * this field existed: those had created_at moved to the payment time instead. Use salesAt() to read either.
    */
   paid_at?: string | null;
+  /** When the current stock / coupon hold of an unpaid order started (missing = created_at). Restarted when it is reused. */
+  held_at?: string | null;
   /** Fingerprint of what was checked out, so pressing "Place order" again reuses the same unpaid order. */
   checkout_hash?: string | null;
   /** When the order was placed (before payment). */

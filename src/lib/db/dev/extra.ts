@@ -604,7 +604,16 @@ export const extra: Pick<
             const same = d.orders.find(
               (x) => o.reuse_ids!.includes(x.id) && x.status === "pending_payment" && x.checkout_hash === o.checkout_hash && x.email === email,
             );
-            if (same) return { ok: true as const, id: same.id, order_number: same.order_number, reused: true };
+            // Only while its items and coupon are still free: other customers may hold them now (its own hold may have ended).
+            // Otherwise it is not reused, and the checks below decide as for any new order.
+            const stillFree =
+              same &&
+              !shortItems(d, d.order_items.filter((i) => i.order_id === same.id), email, same.id).length &&
+              !(same.coupon_code && couponUsedUp(d, same.coupon_code, email, same.id));
+            if (same && stillFree) {
+              same.held_at = new Date().toISOString(); // the customer is paying again now: hold its items and coupon again
+              return { ok: true as const, id: same.id, order_number: same.order_number, reused: true };
+            }
           }
           const short = shortItems(d, o.items, email);
           if (short.length) throw new StoreError(`${short.join(", ")} ${short.length === 1 ? "does" : "do"} not have enough stock.`);
