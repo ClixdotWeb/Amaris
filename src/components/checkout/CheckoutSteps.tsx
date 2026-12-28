@@ -28,7 +28,7 @@ export function CheckoutSteps({ current, buyNow = false }: { current: 1 | 2 | 3 
         return (
           <li key={s.n} className="flex flex-1 items-center last:flex-none" aria-current={here ? "step" : undefined}>
             <span className="flex flex-col items-center gap-2">
-              {done && s.href && current < 4 ? <Link href={s.href}>{dot}</Link> : dot}
+              {done && s.href && current < 4 ? <Link href={s.href} aria-label={`Back to step ${s.n}: ${s.label}`}>{dot}</Link> : dot}
               <span className={`text-[10px] tracking-[0.16em] uppercase ${here ? "text-maroon" : "text-muted"}`}>{s.label}</span>
             </span>
             {i < steps.length - 1 && <span aria-hidden className={`mx-2 mb-6 h-px flex-1 ${done ? "bg-maroon" : "bg-sand"}`} />}

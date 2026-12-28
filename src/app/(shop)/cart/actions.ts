@@ -32,3 +32,32 @@ export async function availableProductIds(ids: string[]): Promise<string[]> {
   return (await getProductsByIds(clean)).filter((p) => p.is_active).map((p) => p.id);
 }
 
+const priceLines = z
+  .array(z.object({ key: z.string().max(500), productId: z.string().uuid(), size: z.string().max(40).optional(), colour: z.string().max(80).optional(), stitching: z.boolean().optional() }))
+  .max(100);
+
+/**
+ * Today's price for each cart line (by its key), worked out like checkout does: sale price, size / colour price,
+ * stitching charge. Lines whose product is gone are left out. Display only: checkout prices the order again anyway.
+ */
+export async function currentPrices(lines: { key: string; productId: string; size?: string; colour?: string; stitching?: boolean }[]) {
+  const parsed = priceLines.safeParse(lines);
+  if (!parsed.success || !parsed.data.length) return {};
+  const [{ getProductsByIds }, { getSettings }, { stitchingChargeFor, unitPriceFor }] = await Promise.all([
+    import("@/lib/data/products"),
+    import("@/lib/data/settings"),
+    import("@/lib/pricing"),
+  ]);
+  const [products, settings] = await Promise.all([getProductsByIds([...new Set(parsed.data.map((l) => l.productId))]), getSettings()]);
+  const byId = new Map(products.map((p) => [p.id, p]));
+  const out: Record<string, { unitPrice: number; stitchingCharge: number }> = {};
+  for (const l of parsed.data) {
+    const p = byId.get(l.productId);
+    if (!p) continue;
+    out[l.key] = {
+      unitPrice: unitPriceFor(p, { size: l.size ?? null, colour: l.colour ?? null }),
+      stitchingCharge: l.stitching && p.stitching_available ? stitchingChargeFor(p, p.category.slug, settings) : 0,
+    };
+  }
+  return out;
+}

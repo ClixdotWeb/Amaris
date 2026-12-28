@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { requireUser } from "@/lib/auth";
 import { PageHeader } from "@/components/layout/PageHeader";
 
@@ -9,7 +10,9 @@ const links = [
 ];
 
 export default async function AccountLayout({ children }: { children: React.ReactNode }) {
-  await requireUser("/account");
+  // Back to the page that was asked for after signing in (the path comes from middleware, never from the visitor)
+  const asked = (await headers()).get("x-amaris-account-path");
+  await requireUser(asked && /^\/account(\/[\w\-/]*)?$/.test(asked) ? asked : "/account");
   return (
     <>
       <PageHeader title="My Account" />

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { useCart, type CartItem } from "@/components/cart/CartProvider";
+import { useCart, withPrice, type CartItem } from "@/components/cart/CartProvider";
+import { currentPrices } from "@/app/(shop)/cart/actions";
 import { lineTotal } from "@/lib/pricing";
 
 /**
@@ -46,8 +47,14 @@ export function useCheckoutItems(buyNow: boolean) {
   const [loaded, setLoaded] = useState(!buyNow);
   useEffect(() => {
     if (!buyNow) return;
-    setSingle(readBuyNow());
+    const item = readBuyNow();
+    setSingle(item);
     setLoaded(true);
+    // Today's price for the "Buy now" item too
+    if (item)
+      currentPrices([{ key: item.key, productId: item.productId, size: item.size, colour: item.colour, stitching: item.stitching }])
+        .then((now) => setSingle((s) => (s ? withPrice(s, now[s.key]) : s)))
+        .catch(() => {});
   }, [buyNow]);
 
   return useMemo(() => {

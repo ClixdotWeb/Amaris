@@ -20,11 +20,19 @@ async function adminGate(request: NextRequest) {
   return res;
 }
 
+/** Header telling the account area which page was asked for (set here on every request, so a visitor can't send their own). */
+const ACCOUNT_PATH_HEADER = "x-amaris-account-path"; // read in src/app/(shop)/account/layout.tsx
+
 export async function middleware(request: NextRequest) {
   if (isAdminPath(request.nextUrl.pathname)) return adminGate(request);
+  if (request.nextUrl.pathname === "/account" || request.nextUrl.pathname.startsWith("/account/")) {
+    const headers = new Headers(request.headers);
+    headers.set(ACCOUNT_PATH_HEADER, request.nextUrl.pathname);
+    return NextResponse.next({ request: { headers } });
+  }
   return NextResponse.next(); // the shop checks the customer's session where it is needed (src/lib/auth.ts)
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*"],
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/account", "/account/:path*"],
 };

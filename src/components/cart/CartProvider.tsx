@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { DispatchType, ProductType, Sizing } from "@/types";
 import { lineTotal } from "@/lib/pricing";
 import { saveCart } from "./saveCart";
+import { currentPrices } from "@/app/(shop)/cart/actions";
 
 /**
  * Cart lives in localStorage. Prices here are for DISPLAY only —
@@ -40,6 +41,13 @@ interface CartContextValue {
   ready: boolean;
 }
 
+/** A cart line with today's price (unchanged object when nothing changed, so nothing re-renders for no reason). */
+export function withPrice<T extends Pick<CartItem, "unitPrice" | "stitching" | "stitchingCharge">>(i: T, now?: { unitPrice: number; stitchingCharge: number }): T {
+  if (!now) return i;
+  const stitchingCharge = i.stitching ? now.stitchingCharge : i.stitchingCharge;
+  return now.unitPrice === i.unitPrice && stitchingCharge === i.stitchingCharge ? i : { ...i, unitPrice: now.unitPrice, stitchingCharge };
+}
+
 /** Never more than was in stock, or 50 */
 const cap = (n: number, max?: number) => Math.max(1, Math.min(n, max ?? 50, 50));
 
@@ -67,6 +75,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
     } catch {}
   }, [items, ready]);
+
+  // Prices may have changed since an item was added: show today's once per page load (checkout charges today's anyway)
+  const priced = useRef(false);
+  useEffect(() => {
+    if (!ready || priced.current || !items.length) return;
+    priced.current = true;
+    currentPrices(items.map(({ key, productId, size, colour, stitching }) => ({ key, productId, size, colour, stitching })))
+      .then((now) => setItems((prev) => prev.map((i) => withPrice(i, now[i.key]))))
+      .catch(() => {});
+  }, [ready, items]);
 
   // Changes are copied to the server for the cart reminder (it keeps nothing unless it knows who the customer is)
   const last = useRef<CartItem[] | null>(null);

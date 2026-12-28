@@ -37,7 +37,7 @@ import { ADMIN_COOKIE, createSessionToken, passwordFingerprint, verifySessionTok
 import { getAdmin } from "@/lib/admin/guard";
 import { hashPassword } from "@/lib/passwords";
 import { ORDERS_COOKIE, addToOrdersCookie, orderKey } from "@/lib/customer/tokens";
-import { checkCoupon } from "@/app/(shop)/cart/actions";
+import { checkCoupon, currentPrices } from "@/app/(shop)/cart/actions";
 import { placeCodOrder, startOnlinePayment } from "@/app/(shop)/checkout/pay/actions";
 import { POST as createOrderPost } from "@/app/api/checkout/create-order/route";
 import { POST as cartPost } from "@/app/api/cart/route";
@@ -383,6 +383,20 @@ describe("M-6 the cart's coupon preview uses the same hold rule", () => {
     if (!y.ok) throw new Error(y.error);
     await ageOrder(y.id);
     expect((await checkCoupon("OLDHOLD", 100000)).ok).toBe(true);
+  });
+});
+
+describe("L-1 the cart shows today's prices", () => {
+  it("returns the current price per cart line (regular, then sale), and nothing for unknown products", async () => {
+    await mutateStore((d) => {
+      const p = d.products.find((x) => x.id === product.id)!;
+      p.price = 250000;
+      p.sale_price = null;
+    });
+    const lines = [{ key: "k1", productId: product.id }, { key: "gone", productId: "00000000-0000-4000-8000-000000000000" }];
+    expect(await currentPrices(lines)).toEqual({ k1: { unitPrice: 250000, stitchingCharge: 0 } });
+    await mutateStore((d) => void (d.products.find((x) => x.id === product.id)!.sale_price = 199900));
+    expect((await currentPrices(lines)).k1.unitPrice).toBe(199900);
   });
 });
 

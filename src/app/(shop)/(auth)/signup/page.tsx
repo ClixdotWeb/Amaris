@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getUser } from "@/lib/auth";
 import { AuthCard, AuthForm } from "../AuthForm";
 import { signup } from "../actions";
 
@@ -6,6 +8,8 @@ export const metadata = { title: "Create account" };
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
+  // Already signed in: straight on (only to a page of this shop, never back to login / signup)
+  if (await getUser()) redirect(next && /^\/(?!\/)/.test(next) && !next.includes("\\") && !/^\/(login|signup)\b/.test(next) ? next : "/account");
   return (
     <AuthCard title="Create account" subtitle="Save addresses, measurements and track your orders.">
       <AuthForm
