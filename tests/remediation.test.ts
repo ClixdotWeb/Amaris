@@ -18,6 +18,16 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
+// Razorpay is never contacted: a fake that records the orders it would have created
+const rzp = vi.hoisted(() => ({ created: [] as { amount: number; receipt: string }[] }));
+vi.mock("@/lib/razorpay", () => ({
+  razorpayConfigured: () => true,
+  razorpayKeyId: () => "rzp_test_fake",
+  razorpay: () => ({ orders: { create: async (o: { amount: number; receipt: string }) => (rzp.created.push(o), { id: `order_fake_${rzp.created.length}` }) } }),
+  verifyPaymentSignature: () => false,
+  verifyWebhookSignature: () => false,
+}));
+
 import { db } from "@/lib/db";
 import { mutateStore, readStore } from "@/lib/db/store";
 import { confirmOrder } from "@/lib/payments";
@@ -27,7 +37,7 @@ import { ADMIN_COOKIE, createSessionToken, passwordFingerprint, verifySessionTok
 import { getAdmin } from "@/lib/admin/guard";
 import { hashPassword } from "@/lib/passwords";
 import { orderKey } from "@/lib/customer/tokens";
-import { placeCodOrder } from "@/app/(shop)/checkout/pay/actions";
+import { placeCodOrder, startOnlinePayment } from "@/app/(shop)/checkout/pay/actions";
 import { POST as createOrderPost } from "@/app/api/checkout/create-order/route";
 import { POST as cartPost } from "@/app/api/cart/route";
 import type { NewShopOrder } from "@/lib/db";
@@ -247,6 +257,64 @@ describe("H-1 a reused order respects other customers' holds", () => {
       db.shop.createOrder(order("z@example.com")),
     ]);
     expect(results.filter((r) => r.ok)).toHaveLength(1);
+  });
+});
+
+describe("H-2 online payment only while the coupon and stock are still free", () => {
+  beforeEach(() => void (rzp.created.length = 0));
+
+  it("refuses to open Razorpay when the coupon reached its limit meanwhile", async () => {
+    await addCoupon("PAYONE", 1);
+    const x = await db.shop.createOrder(withCoupon("x@example.com", "PAYONE"));
+    if (!x.ok) throw new Error(x.error);
+    await mutateStore((d) => void (d.coupons.find((c) => c.code === "PAYONE")!.used_count = 1));
+    expect(await startOnlinePayment(x.id, orderKey(x.id))).toEqual({ error: "Coupon PAYONE has just been fully used. Please place the order again without it." });
+    expect(rzp.created).toHaveLength(0);
+  });
+
+  it("refuses when another customer now holds the single-use coupon", async () => {
+    await addCoupon("PAYHELD", 1);
+    const x = await db.shop.createOrder(withCoupon("x@example.com", "PAYHELD"));
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    expect((await db.shop.createOrder(withCoupon("y@example.com", "PAYHELD"))).ok).toBe(true);
+    expect((await startOnlinePayment(x.id, orderKey(x.id))).error).toMatch(/PAYHELD has just been fully used/);
+    expect(rzp.created).toHaveLength(0);
+  });
+
+  it("refuses when the stock is now held by another customer", async () => {
+    await setStock(1);
+    const x = await db.shop.createOrder(order("x@example.com"));
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    expect((await db.shop.createOrder(order("y@example.com"))).ok).toBe(true);
+    expect((await startOnlinePayment(x.id, orderKey(x.id))).error).toMatch(/just sold out/);
+    expect(rzp.created).toHaveLength(0);
+  });
+
+  it("opens the payment when all is free, and holds the items and coupon again while the customer pays", async () => {
+    await setStock(1);
+    await addCoupon("FREEPAY", 1);
+    const x = await db.shop.createOrder(withCoupon("x@example.com", "FREEPAY"));
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    const r = await startOnlinePayment(x.id, orderKey(x.id));
+    expect(r.payment).toMatchObject({ amount: 96000, currency: "INR", order_id: "order_fake_1" });
+    // While the Razorpay window is open, nobody else can take them
+    expect((await db.shop.createOrder(order("y@example.com"))).ok).toBe(false);
+    expect((await db.shop.createOrder(withCoupon("z@example.com", "FREEPAY"))).ok).toBe(false);
+    // Opening it again reuses the same Razorpay order
+    expect((await startOnlinePayment(x.id, orderKey(x.id))).payment?.order_id).toBe("order_fake_1");
+    expect(rzp.created).toHaveLength(1);
+  });
+
+  it("in parallel: opening the payment and another customer's checkout can't both take the last piece", async () => {
+    await setStock(1);
+    const x = await db.shop.createOrder(order("x@example.com"));
+    if (!x.ok) throw new Error(x.error);
+    await ageOrder(x.id);
+    const [pay, y] = await Promise.all([startOnlinePayment(x.id, orderKey(x.id)), db.shop.createOrder(order("y@example.com"))]);
+    expect([!!pay.payment, y.ok].filter(Boolean)).toHaveLength(1);
   });
 });
 

@@ -745,6 +745,18 @@ export const extra: Pick<
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .map((o) => orderWithItems(d, o.id)!);
     },
+    async holdForPayment(id) {
+      return mutateStore((d): { ok: true } | { ok: false; error: string } => {
+        const o = d.orders.find((x) => x.id === id);
+        if (!o || o.status !== "pending_payment") return { ok: true }; // nothing to hold; the caller handles other statuses
+        const short = shortItems(d, d.order_items.filter((i) => i.order_id === id), o.email, id);
+        if (short.length) return { ok: false, error: `Sorry, ${short.join(", ")} just sold out.` };
+        if (o.coupon_code && couponUsedUp(d, o.coupon_code, o.email, id))
+          return { ok: false, error: `Coupon ${o.coupon_code} has just been fully used. Please place the order again without it.` };
+        o.held_at = new Date().toISOString();
+        return { ok: true };
+      });
+    },
     async setRazorpayOrder(id, razorpayOrderId) {
       await mutateStore((d) => {
         const o = d.orders.find((x) => x.id === id);

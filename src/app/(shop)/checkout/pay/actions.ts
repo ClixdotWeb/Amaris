@@ -44,6 +44,9 @@ export async function startOnlinePayment(orderId: string, key?: string): Promise
   if (order.status !== "pending_payment") return { paid: true };
   if (!razorpayConfigured()) return { error: "Online payment isn't available right now. Please contact us." };
   if (!rateLimit(`pay:${await clientIp()}`, 40, 600).ok) return { error: "Too many tries. Please wait a few minutes." };
+  // Before any money moves: the items and coupon must still be free, and they stay held while the customer pays
+  const held = await db.shop.holdForPayment(order.id);
+  if (!held.ok) return { error: held.error };
   let rid = order.razorpay_order_id;
   if (!rid) {
     try {

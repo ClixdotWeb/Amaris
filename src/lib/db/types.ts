@@ -397,6 +397,11 @@ export interface AdminDb {
     codReply(id: string, yes: boolean): Promise<CodReplyResult>;
     /** Unanswered cash on delivery orders with this phone (+91…), newest first. */
     codPendingByPhone(phone: string): Promise<OrderWithItems[]>;
+    /**
+     * Just before the customer pays online: are the order's items and coupon still free (counting other customers'
+     * holds, not this order's)? If so, its hold restarts now, so nobody else can take them while the payment window is open.
+     */
+    holdForPayment(id: string): Promise<{ ok: true } | { ok: false; error: string }>;
     /** The Razorpay order the customer is paying with (kept so a second try uses the same one). */
     setRazorpayOrder(id: string, razorpayOrderId: string): Promise<void>;
     orderByRazorpayId(razorpayOrderId: string): Promise<OrderWithItems | null>;
