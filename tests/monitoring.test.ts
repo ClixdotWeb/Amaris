@@ -101,10 +101,19 @@ describe("M-7 reporting", () => {
     await db.settings.save({ ...(await db.settings.get()), admin_email: "shop.owner@example.com" });
     notify.shop("monitor-test", "Test alert", "Body");
     await settleNotifications();
-    await processQueue();
-    const failed = (await notifyStore.list({ status: "failed", page: 1 })).rows;
+    // On Postgres the send runs in the background queue: wait until it has failed (at most 5 s)
+    let failed = (await notifyStore.list({ status: "failed", page: 1 })).rows;
+    for (let i = 0; i < 50 && !failed.length; i++) {
+      await processQueue();
+      await new Promise((r) => setTimeout(r, 100));
+      failed = (await notifyStore.list({ status: "failed", page: 1 })).rows;
+    }
     expect(failed.length).toBeGreaterThan(0);
-    await flushReports();
+    // On Postgres the send runs in the background queue: wait for its report (at most 3 s)
+    for (let i = 0; i < 30 && !/message could not be sent/i.test(all()); i++) {
+      await flushReports();
+      await new Promise((r) => setTimeout(r, 100));
+    }
     expect(all()).toMatch(/message could not be sent/i);
     expect(all()).not.toContain("shop.owner@example.com");
   });

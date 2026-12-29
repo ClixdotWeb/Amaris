@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { rateLimit } from "@/lib/admin/rateLimit";
+import { report } from "@/lib/monitoring";
 import { notify } from "./index";
 import { indianPhone } from "./phone";
 import { notifyStore } from "./store";
@@ -28,7 +29,10 @@ async function deliveryReport(s: Status) {
   if (!n || !(n.status in RANK)) return;
   if (s.status === "failed") {
     const e = s.errors?.[0];
-    if (n.status === "sent") await notifyStore.update(n.id, { status: "failed", error: `WhatsApp ${e?.code ?? ""}: ${e?.error_data?.details ?? e?.title ?? "not delivered"}`.slice(0, 500) });
+    if (n.status === "sent") {
+      await notifyStore.update(n.id, { status: "failed", error: `WhatsApp ${e?.code ?? ""}: ${e?.error_data?.details ?? e?.title ?? "not delivered"}`.slice(0, 500) });
+      void report("error", "A WhatsApp message was not delivered", { event: n.event, code: String(e?.code ?? ""), reason: String(e?.title ?? "") });
+    }
     return;
   }
   // Reports can come late or out of order: never go backwards
