@@ -1,6 +1,7 @@
 import "server-only";
 import { db, type PayResult } from "@/lib/db";
 import { notify } from "@/lib/notifications";
+import { report } from "@/lib/monitoring";
 
 /**
  * Confirms an order and tells the customer and the shop (in the background). Called by the browser's return from
@@ -10,6 +11,8 @@ export async function confirmOrder(orderId: string, paymentRef: string, cod?: { 
   const r = await db.shop.payOrder(orderId, paymentRef, cod);
   if (r.status === "paid") {
     notify.order(r.order.id);
+    if (r.short.length) void report("warning", "Paid without enough stock; restock or refund", { order: r.order.order_number });
+    if (r.couponOver) void report("warning", "Paid with a coupon over its limit", { order: r.order.order_number, coupon: r.couponOver });
     if (r.short.length)
       notify.shop(
         `short:${r.order.id}`,
@@ -25,6 +28,7 @@ export async function confirmOrder(orderId: string, paymentRef: string, cod?: { 
         r.order.id,
       );
   } else if (r.status === "attention") {
+    if (r.first) void report("error", "Payment arrived for an order that is already closed; check and refund in Razorpay", { order: r.order.order_number, status: r.order.status });
     notify.shop(
       `payment:${paymentRef}`,
       `Check a payment on ${r.order.order_number}`,

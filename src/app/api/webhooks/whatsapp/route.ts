@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { whatsappConfig } from "@/lib/notifications/config";
 import { handleWebhook, type WebhookBody } from "@/lib/notifications/inbound";
 import { verifyMetaSignature } from "@/lib/notifications/providers/whatsapp";
+import { report } from "@/lib/monitoring";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,10 @@ export async function GET(req: Request) {
 /** Delivery reports and replies. Only Meta can sign with the app secret. An error (500) makes Meta send it again. */
 export async function POST(req: Request) {
   const raw = await req.text();
-  if (!verifyMetaSignature(raw, req.headers.get("x-hub-signature-256"))) return NextResponse.json({ ok: false }, { status: 401 });
+  if (!verifyMetaSignature(raw, req.headers.get("x-hub-signature-256"))) {
+    void report("warning", "WhatsApp webhook with a bad signature (wrong WHATSAPP_APP_SECRET, or not from Meta)");
+    return NextResponse.json({ ok: false }, { status: 401 });
+  }
   let body: WebhookBody;
   try {
     body = JSON.parse(raw);

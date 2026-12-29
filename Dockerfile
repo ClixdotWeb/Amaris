@@ -9,8 +9,11 @@ WORKDIR /app
 # Written into the pages while building. Set it in Coolify as a build variable. Never put secrets here.
 ARG NEXT_PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=slzv1rui
+# Optional: browser error reports (Sentry). Empty = off. Server reports use SENTRY_DSN at run time.
+ARG NEXT_PUBLIC_SENTRY_DSN=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME=$NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME \
+    NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN \
     NEXT_TELEMETRY_DISABLED=1 BUILD_STANDALONE=1
 RUN test -n "$NEXT_PUBLIC_SITE_URL" || (echo "Set NEXT_PUBLIC_SITE_URL (e.g. https://your-domain.com) as a build variable" && exit 1)
 COPY --from=deps /app/node_modules ./node_modules

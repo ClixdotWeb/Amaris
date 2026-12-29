@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { razorpay, razorpayConfigured, razorpayKeyId } from "@/lib/razorpay";
 import { clientIp } from "@/lib/clientIp";
 import { rateLimit } from "@/lib/admin/rateLimit";
+import { report } from "@/lib/monitoring";
 
 const CLOSED = "This order can't be paid any more. Please place it again.";
 
@@ -61,6 +62,7 @@ export async function startOnlinePayment(orderId: string, key?: string): Promise
       await db.shop.setRazorpayOrder(order.id, rid);
     } catch (e) {
       console.error("[razorpay] could not create order", order.order_number, e);
+      void report("error", "Could not start a Razorpay payment", { order: order.order_number }, e);
       return { error: "Could not start the payment. Please try again in a moment." };
     }
   }

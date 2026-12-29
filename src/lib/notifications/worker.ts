@@ -1,4 +1,5 @@
 import "server-only";
+import { report } from "@/lib/monitoring";
 import { randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { channelProblem } from "./config";
@@ -26,6 +27,7 @@ async function finish(n: Notification, r: SendResult) {
   console.error(`[notify] ${n.event} by ${n.channel} failed (try ${n.attempts}):`, r.error);
   const wait = RETRY_DELAYS_MS[n.attempts - 1];
   if (r.retry && wait !== undefined) return notifyStore.update(n.id, { status: "queued", error: r.error, not_before: new Date(Date.now() + wait).toISOString() });
+  void report("error", "A message could not be sent", { event: n.event, channel: n.channel, attempts: n.attempts, error: r.error ?? "" });
   return notifyStore.update(n.id, { status: "failed", error: r.error });
 }
 
