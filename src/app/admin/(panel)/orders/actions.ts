@@ -10,6 +10,7 @@ import { processQueue } from "@/lib/notifications/worker";
 import { DISPATCHABLE_STATUSES, canTransition, shouldRestock } from "@/lib/admin/orderStatus";
 import { ORDER_STATUS_LABELS } from "@/components/account/OrderStatusLabel";
 import type { OrderStatus } from "@/types";
+import { gatewayOf, paymentRefOf } from "@/lib/paymentRef";
 
 export type OrderActionState = { error?: string; ok?: string } | undefined;
 
@@ -97,7 +98,7 @@ export async function updateOrderStatus(_: OrderActionState, form: FormData): Pr
   // Money is never sent back automatically
   const refund =
     (status === "refunded" || status === "cancelled") && order.status !== status && order.status !== "pending_payment" && order.payment_method !== "cod"
-      ? ` Refund the payment in the Razorpay dashboard (${order.razorpay_payment_id ?? "see the order"}).`
+      ? ` Refund the payment in the ${gatewayOf(order)} dashboard (${paymentRefOf(order) ?? "see the order"}).`
       : "";
   return { ok: (restocked ? "Saved. The items were added back to stock." : "Saved.") + refund };
 }

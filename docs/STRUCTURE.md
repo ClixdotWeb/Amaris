@@ -18,7 +18,7 @@ STOREFRONT  (src/app/(shop)/ — shares Header + Footer)
 /product/[slug]                Gallery + type-specific purchase options + dispatch note
 /search?q=                     Name search
 /cart                          Cart with stitching + measurements per line
-/checkout                      Address → verify checkbox → summary → policy consent → Razorpay   (login required)
+/checkout                      Address → verify checkbox → summary → policy consent → payment page (Cashfree or COD)
 /order/success/[orderId]       Confirmation
 /login /signup /forgot-password /reset-password
 /account                       Overview
@@ -57,9 +57,11 @@ ADMIN  (src/app/admin/ — plan: docs/ADMIN_DASHBOARD_PLAN.md)
 /admin/print/labels, /admin/print/job-card/[id]   Print pages (no dashboard frame)
 
 API
-POST /api/checkout/create-order   Re-prices cart on server → pending order → Razorpay order
-POST /api/checkout/verify         Verifies Razorpay signature → paid → stock decrement → email
-POST /api/webhooks/razorpay       Backup for payment.captured (idempotent)
+POST /api/checkout/create-order   Re-prices cart on server → pending order (unpaid; stock and coupon held 20 min)
+(action) startOnlinePayment       Cashfree order for the saved total (rupees) → payment_session_id → Cashfree popup
+(action) checkOnlinePayment       After the popup: asks Cashfree on the server (PAID + id, amount, INR match) → paid
+POST /api/webhooks/cashfree       Signed (timestamp + raw body); asks Cashfree again before marking paid (idempotent)
+(every 5 min)                     Re-checks unpaid orders with Cashfree, in case no webhook arrives
 GET  /auth/callback               Email confirm / password reset
 POST /auth/signout
 ```
@@ -76,7 +78,7 @@ src/
                        AddToCartForm (switches on product type), SizingPicker (size OR measurements),
                        SizingSummary, DispatchNote
     cart/              CartProvider (localStorage), CartLineItem, CartCount
-    checkout/          CheckoutForm (Razorpay), AddressFields
+    checkout/          CheckoutForm, PaymentForm (Cashfree popup / COD), AddressFields
     account/           OrderDetail, OrderStatusLabel, TrackingInfo, PrintButton
     PolicyPage.tsx
   config/
@@ -92,7 +94,8 @@ src/
     pricing.ts         lineTotal, dispatchTypeFor, stitchingChargeFor, shippingFeeFor (shared client+server)
     checkout.ts        priceCart(): server-side re-pricing + validation per product type
     validation.ts      zod schemas (cart line, sizing, address, checkout)
-    razorpay.ts        SDK + signature verification
+    cashfree.ts        Cashfree SDK calls, rupee/paise conversion, webhook signature (constant time)
+    payments.ts        confirmFromCashfree (the only way an online order becomes paid), re-check job
     notifications/     Email + WhatsApp: queue, templates, sending, replies
     format.ts          formatINR, dates, slugify
   types/index.ts       Domain types

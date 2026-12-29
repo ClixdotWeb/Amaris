@@ -11,6 +11,7 @@ import { notifyStore } from "./store";
 import * as m from "./templates/email";
 import { wa, type WhatsAppMessage } from "./templates/whatsapp";
 import type { Notification } from "./types";
+import { gatewayOf, paymentRefOf } from "@/lib/paymentRef";
 
 /*
  * Builds a queued message just before it is sent, from the latest data. Links with keys are made here, never stored.
@@ -69,7 +70,7 @@ function adminOrderMessage(n: Notification, o: OrderWithItems): Built {
   return toShop(
     m.email(title, title, [
       m.p(`${name} · ${o.phone} · ${o.email}`),
-      n.event === "cancelled" && !cod && o.razorpay_payment_id ? m.p(`Paid online: refund it in the Razorpay dashboard (${o.razorpay_payment_id}).`) : null,
+      n.event === "cancelled" && !cod && paymentRefOf(o) ? m.p(`Paid online: refund it in the ${gatewayOf(o)} dashboard (${paymentRefOf(o)}).`) : null,
       o.customer_notes ? m.p(`Customer's note: ${o.customer_notes}`) : null,
       m.button("Open the order", adminUrl(o.id)),
       m.orderBlock(o),

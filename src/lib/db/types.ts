@@ -406,9 +406,16 @@ export interface AdminDb {
     holdForPayment(id: string): Promise<{ ok: true } | { ok: false; error: string }>;
     /** For the cart's coupon preview: used up, counting other customers' current holds (not these own unpaid orders)? */
     couponUsedUp(code: string, ownOrderIds: string[]): Promise<boolean>;
-    /** The Razorpay order the customer is paying with (kept so a second try uses the same one). */
-    setRazorpayOrder(id: string, razorpayOrderId: string): Promise<void>;
-    orderByRazorpayId(razorpayOrderId: string): Promise<OrderWithItems | null>;
+    /**
+     * The Cashfree order id to pay this (unpaid) order with. With `expect` equal to the current id (or null when there is
+     * none yet), a new attempt id is made and recorded; if another request already changed it, that one is returned
+     * (isNew false), so parallel requests share one Cashfree order. null when the order is not waiting for payment.
+     */
+    claimGatewayOrder(id: string, expect: string | null): Promise<{ cfOrderId: string; isNew: boolean } | null>;
+    /** The order one of whose Cashfree attempts has this id. */
+    orderByGatewayOrderId(cfOrderId: string): Promise<OrderWithItems | null>;
+    /** Unpaid orders with a Cashfree attempt, placed since this time (for the re-check when no webhook arrives). */
+    pendingGatewayOrders(sinceIso: string): Promise<OrderWithItems[]>;
     orderByNumber(orderNumber: string): Promise<OrderWithItems | null>;
     /** A customer's own orders, newest first (guest orders only when their email is confirmed). */
     ordersOf(customerId: string): Promise<OrderWithItems[]>;

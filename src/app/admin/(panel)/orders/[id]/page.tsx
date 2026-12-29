@@ -14,6 +14,7 @@ import { StatusForm } from "../StatusForm";
 import { ConfirmCodButton, OutForDeliveryButton } from "../OrderQuickActions";
 import { NotificationLog } from "@/components/admin/NotificationLog";
 import { notifyStore } from "@/lib/notifications/store";
+import { gatewayOf, paymentRefOf } from "@/lib/paymentRef";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const order = await db.orders.get((await params).id);
@@ -140,7 +141,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
               <p className="flex items-start gap-3 text-muted">
                 <Receipt size={16} strokeWidth={1.4} className="mt-0.5 shrink-0 text-gold" aria-hidden />
                 <span className="break-all">
-                  {order.payment_method === "cod" ? `Cash on delivery: collect ${formatINR(order.total)}` : `Razorpay ${order.razorpay_payment_id ?? "—"}`} · {formatDate(salesAt(order))}
+                  {order.payment_method === "cod" ? `Cash on delivery: collect ${formatINR(order.total)}` : `${gatewayOf(order)} ${paymentRefOf(order) ?? "—"}`} · {formatDate(salesAt(order))}
                 </span>
               </p>
             </div>

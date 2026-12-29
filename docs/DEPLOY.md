@@ -26,8 +26,8 @@ holds categories, settings, the size chart and home page text. It never holds sa
 | `SEED_CATALOG` | Read once, on the empty database. `off`, `draft` (the 10 starting products hidden, stock 0) or `published` (live with **placeholder** prices and stock: 10 pieces, 5 per size). Check prices first |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | first dashboard login (10+ characters). Remove `ADMIN_PASSWORD` after the first sign-in |
 | `ADMIN_SESSION_SECRET` | 32+ random characters. Changing it signs everyone out and ends old invoice links |
-| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | `rzp_test_…` first, then `rzp_live_…` |
-| `RAZORPAY_WEBHOOK_SECRET` | the secret typed in Razorpay → Webhooks |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` | Cashfree → Developers → API Keys. Sandbox keys first, then production keys |
+| `CASHFREE_ENV` | `sandbox` while testing, `production` live. Anything else = online payment off |
 | `EMAIL_ENABLED` | `true` (`false` = no emails at all) |
 | `EMAIL_PROVIDER` | `resend` or `smtp` |
 | `RESEND_API_KEY` | with Resend |
@@ -46,9 +46,11 @@ holds categories, settings, the size chart and home page text. It never holds sa
 
 Only the `NEXT_PUBLIC_…` values are build variables. Keep every secret runtime-only.
 
-### Razorpay
-Webhooks → add `https://your-domain.com/api/webhooks/razorpay`, events **payment.captured** and **payment.failed**, with the same secret.
-The test and live modes have separate keys and webhooks.
+### Cashfree
+Developers → Webhooks → Add Webhook Endpoint: `https://your-domain.com/api/webhooks/cashfree`, events **Success Payment**,
+**Failed Payment** and **User Dropped Payment**. Signed with the secret key (no separate webhook secret). Sandbox and
+production have separate keys and webhooks. Unpaid orders are also re-checked with Cashfree every 5 minutes, so a missed
+webhook doesn't lose a payment. Live mode also needs the domain whitelisted (Developers → Whitelisting).
 
 ### Email (Resend)
 1. Resend → Domains → **Add domain**. Copy the records it shows into the domain's DNS. **Use Resend's own values**; usually:
@@ -77,7 +79,7 @@ Newer domains may be given CNAME records instead. On Cloudflare set them to "DNS
 ## 3. Before going live
 1. Commit, push, deploy. `https://your-domain.com/api/health` must say `{"status":"ok"}`.
 2. Sign in at `/admin`, check **Settings** (shipping, stitching charge, COD) and the products' prices and stock.
-3. Run the smoke tests with Razorpay **test** keys.
+3. Run the smoke tests with Cashfree **sandbox** keys.
 4. Switch to live keys (and live webhook), restart, and place one small real order if the shop agrees.
 
 ### Smoke tests
@@ -88,7 +90,7 @@ Newer domains may be given CNAME records instead. On Cloudflare set them to "DNS
 5. Set stock 1; buy it; it shows "Out of stock".
 6. Size with its own price: the page and the order both use it.
 7. Cart: add, change, remove, refresh.
-8. Guest order with a Razorpay **test** payment → confirmation, email, order in the dashboard.
+8. Guest order with a Cashfree **sandbox** payment → confirmation, email, order in the dashboard.
 9. Failed test payment → order stays "Awaiting payment", no stock taken.
 10. Pay, close the browser before it returns → the webhook confirms the order.
 11. Cash on delivery order (if switched on).
@@ -102,8 +104,8 @@ Newer domains may be given CNAME records instead. On Cloudflare set them to "DNS
 ## 4. Rolling back
 - **Code:** Coolify → Deployments → the last good one → **Redeploy**.
 - **Data:** stop the app, restore the last backup in the database's Backups tab, start the app. Orders made after the
-  backup are lost, so note them from the order emails and Razorpay first.
-- A refund is never sent by the app: cancel / refund in the dashboard changes the order, the money is returned in Razorpay.
+  backup are lost, so note them from the order emails and the Cashfree dashboard first.
+- A refund is never sent by the app: cancel / refund in the dashboard changes the order, the money is returned in the Cashfree dashboard.
 
 ## Messages
 Everything goes through `src/lib/notifications/` into the table `amaris_notifications` and is sent in the background: at

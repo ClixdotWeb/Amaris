@@ -4,6 +4,7 @@ import { site } from "@/config/site";
 import { formatDate, formatINR } from "@/lib/format";
 import { PrintButton } from "@/components/account/PrintButton";
 import { salesAt } from "@/lib/admin/orderStatus";
+import { paymentRefOf } from "@/lib/paymentRef";
 
 export const metadata = { title: "Invoice", robots: { index: false }, referrer: "no-referrer" as const };
 
@@ -42,7 +43,7 @@ export default async function InvoicePage({
         <dt>Date</dt>
         <dd>{formatDate(salesAt(order))}</dd>
         <dt>Payment</dt>
-        <dd>{order.payment_method === "cod" ? "Cash on delivery" : order.razorpay_payment_id}</dd>
+        <dd>{order.payment_method === "cod" ? "Cash on delivery" : `Online (${paymentRefOf(order) ?? "—"})`}</dd>
       </dl>
 
       <section>

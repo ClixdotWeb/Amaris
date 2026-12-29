@@ -1,5 +1,8 @@
 # Amaris Boutique — Admin Dashboard Plan
 
+> **Note (Dec 2026):** payments moved from Razorpay to **Cashfree**. Razorpay mentions below are the original plan; the
+> current payment flow is in `docs/STRUCTURE.md` and `src/lib/cashfree.ts`, deploy steps in `docs/RELEASE.md`.
+
 Status: **Approved 2026-11-25.** Phases 0–11 built on the development store (see §10, Build status). The Coolify Postgres move is next. UI rules: docs/ADMIN_UI_GUIDE.md. Testing: no test frameworks (question B unanswered); each phase is checked with tsc, eslint and a scripted click-through.
 Date: 2026-11-25
 

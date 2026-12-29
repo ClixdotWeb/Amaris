@@ -168,7 +168,7 @@ export function CheckoutForm({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.issues?.[0]?.message ?? data.error ?? "Something went wrong.");
-      // Payment (Razorpay or cash on delivery) is the next page
+      // Payment (Cashfree or cash on delivery) is the next page
       router.push(`/checkout/pay/${data.orderId}${buyNow ? "?buy=now" : ""}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -300,7 +300,7 @@ export function CheckoutForm({
             <Lock size={14} />
             {busy ? "Saving your order…" : "Continue to payment"}
           </button>
-          <p className="mt-3 text-center text-xs text-muted">Secure payment by Razorpay · UPI, cards, net banking</p>
+          <p className="mt-3 text-center text-xs text-muted">Secure payment by Cashfree · UPI, cards, net banking</p>
         </section>
       </aside>
     </form>

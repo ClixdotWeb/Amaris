@@ -8,6 +8,23 @@ import { PDFDocument } from "pdf-lib";
  * development store in a temporary folder (tests/setup.ts). Nothing leaves this computer.
  */
 const smtpSend = vi.hoisted(() => vi.fn());
+// Cashfree's records (the SDK is replaced; nothing is contacted)
+type FakeCf = { order_id: string; order_status: string; order_amount: number; order_currency: string; order_tags: Record<string, string>; payments: object[] };
+const cfOrders = vi.hoisted(() => new Map<string, FakeCf>());
+vi.mock("cashfree-pg", () => {
+  const notFound = () => Object.assign(new Error("404"), { response: { status: 404, data: { code: "order_not_found" } } });
+  class Cashfree {
+    async PGFetchOrder(id: string) {
+      const o = cfOrders.get(id);
+      if (!o) throw notFound();
+      return { data: o };
+    }
+    async PGOrderFetchPayments(id: string) {
+      return { data: cfOrders.get(id)?.payments ?? [] };
+    }
+  }
+  return { Cashfree, CFEnvironment: { SANDBOX: "SANDBOX", PRODUCTION: "PRODUCTION" } };
+});
 vi.mock("nodemailer", () => ({ createTransport: () => ({ sendMail: smtpSend }) }));
 
 import { db } from "@/lib/db";
@@ -21,7 +38,7 @@ import { param, wa } from "@/lib/notifications/templates/whatsapp";
 import { restoreCart, saveCart } from "@/lib/notifications/carts";
 import { cartKey } from "@/lib/customer/tokens";
 import { POST as whatsappPost, GET as whatsappGet } from "@/app/api/webhooks/whatsapp/route";
-import { POST as razorpayPost } from "@/app/api/webhooks/razorpay/route";
+import { POST as cashfreePost } from "@/app/api/webhooks/cashfree/route";
 import type { Notification } from "@/lib/notifications/types";
 
 type Mail = { to: string; subject: string; html: string; text: string; attachments?: { filename: string; content: string }[]; key: string };
@@ -142,7 +159,7 @@ beforeEach(async () => {
   Object.assign(process.env, {
     EMAIL_ENABLED: "true", EMAIL_PROVIDER: "resend", RESEND_API_KEY: "re_test", EMAIL_FROM: "Amaris <orders@example.com>",
     WHATSAPP_ENABLED: "true", WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "555", WHATSAPP_APP_SECRET: "appsecret", WHATSAPP_VERIFY_TOKEN: "verify-me",
-    RAZORPAY_WEBHOOK_SECRET: "hook",
+    CASHFREE_APP_ID: "TEST_app", CASHFREE_SECRET_KEY: "hook", CASHFREE_ENV: "sandbox",
   });
   fs.rmSync(NOTIFY_FILE, { force: true });
   await db.settings.save({ ...(await db.settings.get()), admin_email: ADMIN, admin_whatsapp: ADMIN_PHONE, low_stock_threshold: 1 });
@@ -445,17 +462,29 @@ describe("no duplicates", () => {
   });
 });
 
-const razorpay = (event: string, entity: object, secret = "hook") => {
-  const body = JSON.stringify({ event, payload: { payment: { entity } } });
-  return razorpayPost(new Request("http://x/api", { method: "POST", body, headers: { "x-razorpay-signature": createHmac("sha256", secret).update(body).digest("hex") } }));
+const cashfree = (type: string, cfOrderId: string, secret = "hook") => {
+  const body = JSON.stringify({ type, data: { order: { order_id: cfOrderId } } });
+  const ts = String(Math.floor(Date.now() / 1000));
+  return cashfreePost(new Request("http://x/api", { method: "POST", body, headers: { "x-webhook-timestamp": ts, "x-webhook-signature": createHmac("sha256", secret).update(ts + body).digest("base64") } }));
+};
+/** The order's Cashfree attempt (ACTIVE), as if the customer had opened the payment. */
+const attach = async (orderId: string, totalPaise: number) => {
+  const c = (await db.shop.claimGatewayOrder(orderId, null))!;
+  cfOrders.set(c.cfOrderId, { order_id: c.cfOrderId, order_status: "ACTIVE", order_amount: totalPaise / 100, order_currency: "INR", order_tags: { shop_order: orderId }, payments: [] });
+  return c.cfOrderId;
+};
+const cfPaid = (cfOrderId: string, rupees: number) => {
+  const o = cfOrders.get(cfOrderId)!;
+  Object.assign(o, { order_status: "PAID", order_amount: rupees });
+  o.payments.push({ cf_payment_id: 5000000001, payment_status: "SUCCESS", payment_amount: rupees, payment_currency: "INR" });
 };
 
 describe("failed payments", () => {
   it("retry link once, after a wait, only if still unpaid", async () => {
     const o = await makeOrder();
-    await db.shop.setRazorpayOrder(o.id, "order_f1");
-    await razorpay("payment.failed", { id: "pay_1", order_id: "order_f1" });
-    await razorpay("payment.failed", { id: "pay_2", order_id: "order_f1" });
+    const cf = await attach(o.id, 271800);
+    await cashfree("PAYMENT_FAILED_WEBHOOK", cf);
+    await cashfree("PAYMENT_USER_DROPPED_WEBHOOK", cf);
     await drain();
     expect([...mails, ...was]).toHaveLength(0);
     skipWait();
@@ -467,21 +496,23 @@ describe("failed payments", () => {
   });
   it("paid on the second try: no retry link", async () => {
     const o = await makeOrder();
-    await db.shop.setRazorpayOrder(o.id, "order_f2");
-    await razorpay("payment.failed", { id: "pay_1", order_id: "order_f2" });
-    await razorpay("payment.captured", { id: "pay_2", order_id: "order_f2", amount: 271800, currency: "INR" });
+    const cf = await attach(o.id, 271800);
+    await cashfree("PAYMENT_FAILED_WEBHOOK", cf);
+    cfPaid(cf, 2718);
+    await cashfree("PAYMENT_SUCCESS_WEBHOOK", cf);
     await drain();
     skipWait();
     await drain();
     expect(only(toCustomer()).subject).toContain("Order confirmed");
   });
   it("a made-up webhook is refused", async () => {
-    expect((await razorpay("payment.failed", { id: "p", order_id: "o" }, "wrong")).status).toBe(400);
+    expect((await cashfree("PAYMENT_FAILED_WEBHOOK", "AMR1_x", "wrong")).status).toBe(400);
   });
   it("a payment of the wrong amount alerts the shop once", async () => {
     const o = await makeOrder();
-    await db.shop.setRazorpayOrder(o.id, "order_f3");
-    for (let i = 0; i < 3; i++) await razorpay("payment.captured", { id: "pay_w", order_id: "order_f3", amount: 100, currency: "INR" });
+    const cf = await attach(o.id, 271800);
+    cfPaid(cf, 1); // Cashfree says paid, but ₹1 instead of ₹2,718
+    for (let i = 0; i < 3; i++) await cashfree("PAYMENT_SUCCESS_WEBHOOK", cf);
     await drain();
     expect(only(toAdmin()).subject).toContain("Check a payment");
     expect(toCustomer()).toHaveLength(0);

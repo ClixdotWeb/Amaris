@@ -14,7 +14,7 @@ import { createHmac } from "node:crypto";
 import { report, scrubText, scrubEvent, flushReports } from "@/lib/monitoring";
 import { db } from "@/lib/db";
 import { mutateStore } from "@/lib/db/store";
-import { POST as razorpayPost } from "@/app/api/webhooks/razorpay/route";
+import { POST as cashfreePost } from "@/app/api/webhooks/cashfree/route";
 import { notify, settleNotifications } from "@/lib/notifications";
 import { processQueue } from "@/lib/notifications/worker";
 import { notifyStore } from "@/lib/notifications/store";
@@ -36,8 +36,8 @@ afterEach(async () => {
 
 describe("M-7 scrubbing", () => {
   it("removes emails, phone numbers, UPI ids, card-like numbers, payment ids and order keys from text", () => {
-    const t = scrubText("anu@example.com paid by anu.m@okbank, phone +91 98460 12345 / 9846012345, card 4111 1111 1111 1111, pay_ABC123xyz order_DEF456 https://x.in/order/success/1?key=secretkey123");
-    for (const bad of ["anu@example.com", "anu.m@okbank", "98460", "9846012345", "4111", "pay_ABC123xyz", "order_DEF456", "secretkey123"]) expect(t).not.toContain(bad);
+    const t = scrubText("anu@example.com paid by anu.m@okbank, phone +91 98460 12345 / 9846012345, card 4111 1111 1111 1111, cf payment 5114915555, session session_q9Zx7Lm2PqR8vN0aBcD, https://x.in/order/success/1?key=secretkey123");
+    for (const bad of ["anu@example.com", "anu.m@okbank", "98460", "9846012345", "4111", "5114915555", "session_q9Zx7Lm2PqR8vN0aBcD", "secretkey123"]) expect(t).not.toContain(bad);
   });
 
   it("drops cookies, headers, request bodies, the user and sensitive keys from events", () => {
@@ -45,12 +45,12 @@ describe("M-7 scrubbing", () => {
       message: "Failed for anu@example.com",
       user: { email: "anu@example.com", ip_address: "1.2.3.4" },
       request: { url: "https://shop/x?key=abc", cookies: { amaris_customer: "t" }, headers: { cookie: "a=b", "user-agent": "UA" }, data: { password: "p" }, query_string: "key=abc" },
-      extra: { password: "hunter2", address: { line1: "House 1" }, phone: "9846012345", order: "AMR1001", note: "call 9846012345" },
+      extra: { password: "hunter2", address: { line1: "House 1" }, phone: "9846012345", order: "AMR1001", note: "call 9846012345", payment_session_id: "sess-abc", cf_payment_id: 42, customer_details: { customer_id: "c123" } },
       breadcrumbs: [{ message: "sent to anu@example.com", data: { url: "https://shop/pay?key=k1", email: "anu@example.com" } }],
       exception: { values: [{ type: "Error", value: "SMTP 550 anu@example.com unknown" }] },
     });
     const s = JSON.stringify(e);
-    for (const bad of ["anu@example.com", "1.2.3.4", "amaris_customer", "a=b", "hunter2", "House 1", "9846012345", "key=abc", "k1"]) expect(s).not.toContain(bad);
+    for (const bad of ["anu@example.com", "1.2.3.4", "amaris_customer", "a=b", "hunter2", "House 1", "9846012345", "key=abc", "k1", "sess-abc", '"cf_payment_id":42', "c123"]) expect(s).not.toContain(bad);
     expect(e.extra?.order).toBe("AMR1001"); // order numbers are fine to keep
     expect(e.user).toBeUndefined();
   });
@@ -64,16 +64,16 @@ describe("M-7 reporting", () => {
 
   it("reports a webhook with a bad signature", async () => {
     process.env.SENTRY_DSN = DSN;
-    process.env.RAZORPAY_WEBHOOK_SECRET = "hook";
-    const res = await razorpayPost(new Request("https://shop/api/webhooks/razorpay", { method: "POST", headers: { "x-razorpay-signature": "wrong" }, body: "{}" }));
+    Object.assign(process.env, { CASHFREE_APP_ID: "TEST_app", CASHFREE_SECRET_KEY: "hook", CASHFREE_ENV: "sandbox" });
+    const res = await cashfreePost(new Request("https://shop/api/webhooks/cashfree", { method: "POST", headers: { "x-webhook-signature": "wrong", "x-webhook-timestamp": "1" }, body: "{}" }));
     expect(res.status).toBe(400);
     await flushReports();
-    expect(all()).toMatch(/Razorpay webhook with a bad signature/);
+    expect(all()).toMatch(/Cashfree webhook with a bad signature/);
   });
 
   it("reports a failed payment by order number only (no email, phone or payment id)", async () => {
     process.env.SENTRY_DSN = DSN;
-    process.env.RAZORPAY_WEBHOOK_SECRET = "hook";
+    Object.assign(process.env, { CASHFREE_APP_ID: "TEST_app", CASHFREE_SECRET_KEY: "hook", CASHFREE_ENV: "sandbox" });
     const { products } = await db.shop.products({ limit: 50 });
     const p = products.find((x) => !x.variants.length && !x.colours?.length && !x.sizes.length && x.product_type === "ready_made")!;
     await mutateStore((d) => void (d.products.find((x) => x.id === p.id)!.stock_qty = 50));
@@ -84,14 +84,22 @@ describe("M-7 reporting", () => {
       subtotal: 100000, stitching_total: 0, shipping_fee: 0, discount: 0, coupon_code: null, total: 100000, is_international: false, customer_notes: null, whatsapp_consent: false, cart_id: null,
     });
     if (!o.ok) throw new Error(o.error);
-    await db.shop.setRazorpayOrder(o.id, "order_RZPFAIL1");
-    const body = JSON.stringify({ event: "payment.failed", payload: { payment: { entity: { id: "pay_FAILED1", order_id: "order_RZPFAIL1", email: "failed.payer@example.com", contact: "+919846012345", error_description: "Card declined" } } } });
-    const sig = createHmac("sha256", "hook").update(body).digest("hex");
-    expect((await razorpayPost(new Request("https://shop/api/webhooks/razorpay", { method: "POST", headers: { "x-razorpay-signature": sig }, body }))).status).toBe(200);
+    const cfOrderId = (await db.shop.claimGatewayOrder(o.id, null))!.cfOrderId;
+    const body = JSON.stringify({
+      type: "PAYMENT_FAILED_WEBHOOK",
+      data: {
+        order: { order_id: cfOrderId, order_amount: 1000 },
+        payment: { cf_payment_id: 5114915555, payment_status: "FAILED", payment_message: "Card declined", payment_method: { upi: { upi_id: "failed.payer@okbank" } } },
+        customer_details: { customer_email: "failed.payer@example.com", customer_phone: "9846012345", customer_name: "Failed Payer" },
+      },
+    });
+    const ts = "1798500000";
+    const sig = createHmac("sha256", "hook").update(ts + body).digest("base64");
+    expect((await cashfreePost(new Request("https://shop/api/webhooks/cashfree", { method: "POST", headers: { "x-webhook-signature": sig, "x-webhook-timestamp": ts }, body }))).status).toBe(200);
     await flushReports();
     expect(all()).toMatch(/Payment failed/);
     expect(all()).toContain(o.order_number);
-    for (const bad of ["failed.payer@example.com", "9846012345", "pay_FAILED1", "order_RZPFAIL1"]) expect(all()).not.toContain(bad);
+    for (const bad of ["failed.payer@example.com", "failed.payer@okbank", "9846012345", "5114915555", "Failed Payer"]) expect(all()).not.toContain(bad);
   });
 
   it("reports an email that finally failed, without the address", async () => {

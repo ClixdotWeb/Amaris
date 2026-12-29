@@ -11,6 +11,9 @@ export async function register() {
     }
     const { startWorker } = await import("./lib/notifications/worker");
     startWorker();
+    // Online payments: unpaid orders are re-checked with Cashfree every few minutes, in case a webhook never arrives
+    const { startPaymentRecheck } = await import("./lib/payments");
+    startPaymentRecheck();
   }
 }
 

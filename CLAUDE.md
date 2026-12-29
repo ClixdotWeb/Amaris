@@ -20,7 +20,7 @@ This file is the project brief for Claude Code. Read it before every task.
 ## 2. Tech stack
 - Next.js (App Router) + TypeScript + Tailwind CSS
 - Database: Postgres on Coolify; own customer accounts (src/lib/auth.ts); images on Cloudinary
-- Payments: Razorpay (India + international cards)
+- Payments: Cashfree Payments (UPI, cards, net banking; changed from Razorpay in Dec 2026)
 - Hosting: Coolify (docs/DEPLOY.md)
 - Currency: INR (₹)
 
@@ -104,5 +104,5 @@ Use the exact wording the client provided (in the original Excel `WEBSITE_DESIGN
 - Size chart and the list of measurement fields they want
 - Domestic shipping charges (flat? free above an amount?)
 - International shipping rates / countries
-- Payment gateway account (Razorpay KYC) and domain name
+- Payment gateway account (Cashfree KYC, website whitelisting) and domain name
 - COD allowed or not

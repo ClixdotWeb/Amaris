@@ -3,11 +3,11 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { Banknote, Building2, CreditCard, Lock, ShieldCheck, Smartphone } from "lucide-react";
-import { payTestOrder, placeCodOrder, startOnlinePayment } from "@/app/(shop)/checkout/pay/actions";
+import { checkOnlinePayment, payTestOrder, placeCodOrder, startOnlinePayment } from "@/app/(shop)/checkout/pay/actions";
 import { useCart } from "@/components/cart/CartProvider";
 import { COUPON_KEY } from "@/components/cart/CouponBox";
 import { formatINR } from "@/lib/format";
-import { site, whatsappLink } from "@/config/site";
+import { whatsappLink } from "@/config/site";
 import { clearBuyNow, clearCheckoutDetails } from "./useCheckoutItems";
 
 const METHODS = [
@@ -18,19 +18,21 @@ const METHODS = [
 ] as const;
 const BANKS = ["State Bank of India", "Federal Bank", "South Indian Bank", "HDFC Bank", "ICICI Bank", "Canara Bank", "Axis Bank"];
 
+/** Cashfree's browser SDK (https://sdk.cashfree.com/js/v3/cashfree.js), as its docs describe it. */
+type CashfreeResult = { error?: { message?: string } | boolean; redirect?: boolean; paymentDetails?: { paymentMessage?: string } };
 declare global {
   interface Window {
-    Razorpay?: new (options: Record<string, unknown>) => { open: () => void; on: (e: string, cb: (r: unknown) => void) => void };
+    Cashfree?: (o: { mode: "sandbox" | "production" }) => { checkout: (o: { paymentSessionId: string; redirectTarget: "_modal" | "_self" }) => Promise<CashfreeResult> };
   }
 }
 
-/** Razorpay shows its own choice of UPI, card and net banking, so the shop offers it as one option. */
+/** Cashfree shows its own choice of UPI, card and net banking, so the shop offers it as one option. */
 const ONLINE = { key: "online", label: "Pay online", hint: "UPI, cards, net banking", icon: CreditCard } as const;
 const COD = METHODS[3];
 
 /**
- * Payment step: Razorpay (when its keys are set) and / or cash on delivery. On the local development store online
- * payment is a test: nothing is charged, the order is marked paid exactly as Razorpay's confirmation would.
+ * Payment step: Cashfree (when its keys are set) and / or cash on delivery. On the local development store online
+ * payment is a test: nothing is charged, the order is marked paid exactly as Cashfree's confirmation would.
  */
 export function PaymentForm({
   orderId,
@@ -48,9 +50,9 @@ export function PaymentForm({
   /** Cash on delivery offered for this order (null = not offered), with its charge */
   cod?: { fee: number } | null;
   /** How online payment works here; null = not available */
-  online: "razorpay" | "test" | null;
+  online: "cashfree" | "test" | null;
 }) {
-  const methods = [...(online === "test" ? METHODS.slice(0, 3) : online === "razorpay" ? [ONLINE] : []), ...(cod ? [COD] : [])];
+  const methods = [...(online === "test" ? METHODS.slice(0, 3) : online === "cashfree" ? [ONLINE] : []), ...(cod ? [COD] : [])];
   const codTotal = total + (cod?.fee ?? 0);
   const [method, setMethod] = useState<string>(methods[0]?.key ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -78,31 +80,30 @@ export function PaymentForm({
     const r = await startOnlinePayment(orderId, orderKey);
     if (r.error) return setError(r.error);
     if (r.paid) return done();
-    if (!window.Razorpay) return setError("The payment window is still loading. Please try again in a moment.");
-    const rzp = new window.Razorpay({
-      ...r.payment,
-      name: site.name,
-      theme: { color: "#6e1f2a" },
-      timeout: 15 * 60, // the items are kept for the customer a little longer than this
-      handler: async (resp: Record<string, string>) => {
-        const body = JSON.stringify(resp);
-        // The payment is done: try a few times before asking the customer to contact us (the webhook confirms it too)
-        for (let i = 0; i < 3; i++) {
-          const v = await fetch("/api/checkout/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body }).catch(() => null);
-          if (v?.ok) return done();
-          if (v && v.status < 500) {
-            setOpening(false);
-            return setError((await v.json().catch(() => null))?.error ?? "Payment could not be verified. Please contact us.");
-          }
-          await new Promise((ok) => setTimeout(ok, 1500));
-        }
-        setOpening(false);
-        setError("Your payment went through but we couldn't confirm it yet. Please don't pay again; contact us if you get no confirmation in 10 minutes.");
-      },
-      modal: { ondismiss: () => setOpening(false), confirm_close: true },
-    });
+    if (!r.payment) return setError("Could not start the payment. Please try again in a moment.");
+    if (!window.Cashfree) return setError("The payment window is still loading. Please try again in a moment.");
     setOpening(true);
-    rzp.open();
+    try {
+      // Popup over this page. If it can't open here (some in-app browsers), Cashfree redirects and the customer comes
+      // back to /checkout/pay/<id>?cf_return=1, where the server checks the payment.
+      const result = await window.Cashfree({ mode: r.payment.mode }).checkout({ paymentSessionId: r.payment.sessionId, redirectTarget: "_modal" });
+      if (result.redirect) return;
+      // Whatever the window says, only the server's check with Cashfree counts. A few tries: it can take a moment.
+      for (let i = 0; i < 4; i++) {
+        const v = await checkOnlinePayment(orderId, orderKey);
+        if (v.paid) return done();
+        if (v.error) return setError(v.error);
+        if (!result.paymentDetails) break; // closed without paying: nothing to wait for
+        await new Promise((ok) => setTimeout(ok, 2000));
+      }
+      setError(
+        result.paymentDetails
+          ? "We haven't received the payment confirmation yet. Please don't pay again: if the money left your account, the order is confirmed automatically within a few minutes."
+          : "The payment wasn't completed. You can try again.",
+      );
+    } finally {
+      setOpening(false);
+    }
   }
 
   if (!methods.length)
@@ -130,7 +131,7 @@ export function PaymentForm({
       }}
       className="card p-6 md:p-8"
     >
-      {online === "razorpay" && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />}
+      {online === "cashfree" && <Script src="https://sdk.cashfree.com/js/v3/cashfree.js" strategy="afterInteractive" />}
       <h2 className="font-display text-2xl">Choose how to pay</h2>
       <div role="radiogroup" aria-label="Payment method" className={`mt-6 grid gap-3 sm:grid-cols-2 ${methods.length === 4 ? "lg:grid-cols-4" : methods.length === 3 ? "lg:grid-cols-3" : ""}`}>
         {methods.map((m) => (
@@ -202,7 +203,7 @@ export function PaymentForm({
 
       <p hidden={online !== "test" || method === "cod"} className="mt-6 flex gap-2 border border-gold/60 bg-gold-light/30 p-4 text-xs leading-relaxed">
         <ShieldCheck size={16} className="shrink-0 text-gold" aria-hidden />
-        Test payment: no money is taken. Real payments by Razorpay (UPI, cards, net banking) start once the shop&apos;s Razorpay account is connected.
+        Test payment: no money is taken. Real payments by Cashfree (UPI, cards, net banking) start once the shop&apos;s Cashfree account is connected.
       </p>
       {error && (
         <p role="alert" className="mt-4 text-sm text-sale">

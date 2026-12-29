@@ -1,6 +1,6 @@
 # Amaris Boutique: Website
 
-Next.js 15 (App Router) · TypeScript · Tailwind · Postgres · Razorpay · Cloudinary · Coolify
+Next.js 15 (App Router) · TypeScript · Tailwind · Postgres · Cashfree · Cloudinary · Coolify
 
 - Project brief: [CLAUDE.md](CLAUDE.md)
 - Code map: [docs/STRUCTURE.md](docs/STRUCTURE.md)

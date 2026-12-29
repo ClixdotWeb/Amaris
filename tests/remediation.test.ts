@@ -18,15 +18,28 @@ vi.mock("next/headers", () => ({
   }),
 }));
 
-// Razorpay is never contacted: a fake that records the orders it would have created
-const rzp = vi.hoisted(() => ({ created: [] as { amount: number; receipt: string }[] }));
-vi.mock("@/lib/razorpay", () => ({
-  razorpayConfigured: () => true,
-  razorpayKeyId: () => "rzp_test_fake",
-  razorpay: () => ({ orders: { create: async (o: { amount: number; receipt: string }) => (rzp.created.push(o), { id: `order_fake_${rzp.created.length}` }) } }),
-  verifyPaymentSignature: () => false,
-  verifyWebhookSignature: () => false,
-}));
+// Cashfree is never contacted: a fake SDK that records the orders it would have created
+const rzp = vi.hoisted(() => ({ created: [] as { order_id: string; order_amount: number; order_currency: string; order_tags: Record<string, string> }[] }));
+vi.mock("cashfree-pg", () => {
+  const byId = (id: string) => rzp.created.find((o) => o.order_id === id);
+  const entity = (o: (typeof rzp.created)[number]) => ({ ...o, order_status: "ACTIVE", payment_session_id: `session_fake_${o.order_id}` });
+  class Cashfree {
+    async PGCreateOrder(req: (typeof rzp.created)[number]) {
+      if (byId(req.order_id)) throw Object.assign(new Error("409"), { response: { status: 409, data: { code: "order_already_exists" } } });
+      rzp.created.push(req);
+      return { data: entity(req) };
+    }
+    async PGFetchOrder(id: string) {
+      const o = byId(id);
+      if (!o) throw Object.assign(new Error("404"), { response: { status: 404, data: { code: "order_not_found" } } });
+      return { data: entity(o) };
+    }
+    async PGOrderFetchPayments() {
+      return { data: [] };
+    }
+  }
+  return { Cashfree, CFEnvironment: { SANDBOX: "SANDBOX", PRODUCTION: "PRODUCTION" } };
+});
 
 import { db } from "@/lib/db";
 import { mutateStore, readStore } from "@/lib/db/store";
@@ -84,7 +97,7 @@ const withCoupon = (email: string, code: string) => order(email, { coupon_code: 
 beforeEach(async () => {
   jar.clear();
   reqHeaders.value = new Headers();
-  Object.assign(process.env, { EMAIL_ENABLED: "false", WHATSAPP_ENABLED: "false" });
+  Object.assign(process.env, { EMAIL_ENABLED: "false", WHATSAPP_ENABLED: "false", CASHFREE_APP_ID: "TEST_app", CASHFREE_SECRET_KEY: "test_secret", CASHFREE_ENV: "sandbox" });
   await mutateStore((d) => {
     d.products.forEach((p) => p.status === "published" && (p.stock_qty = Math.max(p.stock_qty, 50)));
     d.orders = [];
@@ -264,7 +277,7 @@ describe("H-1 a reused order respects other customers' holds", () => {
 describe("H-2 online payment only while the coupon and stock are still free", () => {
   beforeEach(() => void (rzp.created.length = 0));
 
-  it("refuses to open Razorpay when the coupon reached its limit meanwhile", async () => {
+  it("refuses to open the payment when the coupon reached its limit meanwhile", async () => {
     await addCoupon("PAYONE", 1);
     const x = await db.shop.createOrder(withCoupon("x@example.com", "PAYONE"));
     if (!x.ok) throw new Error(x.error);
@@ -300,12 +313,13 @@ describe("H-2 online payment only while the coupon and stock are still free", ()
     if (!x.ok) throw new Error(x.error);
     await ageOrder(x.id);
     const r = await startOnlinePayment(x.id, orderKey(x.id));
-    expect(r.payment).toMatchObject({ amount: 96000, currency: "INR", order_id: "order_fake_1" });
-    // While the Razorpay window is open, nobody else can take them
+    expect(r.payment?.sessionId).toMatch(/^session_fake_/);
+    expect(rzp.created[0]).toMatchObject({ order_amount: 960, order_currency: "INR" }); // ₹960.00 for 96000 paise
+    // While the Cashfree window is open, nobody else can take them
     expect((await db.shop.createOrder(order("y@example.com"))).ok).toBe(false);
     expect((await db.shop.createOrder(withCoupon("z@example.com", "FREEPAY"))).ok).toBe(false);
-    // Opening it again reuses the same Razorpay order
-    expect((await startOnlinePayment(x.id, orderKey(x.id))).payment?.order_id).toBe("order_fake_1");
+    // Opening it again reuses the same Cashfree order
+    expect((await startOnlinePayment(x.id, orderKey(x.id))).payment?.sessionId).toBe(r.payment?.sessionId);
     expect(rzp.created).toHaveLength(1);
   });
 

@@ -3,7 +3,8 @@ import { realSiteHost } from "./src/lib/indexing";
 
 const prod = process.env.NODE_ENV === "production";
 const cloudinary = "https://res.cloudinary.com https://api.cloudinary.com";
-const razorpay = "https://*.razorpay.com";
+// Cashfree: the checkout script, its payment window (iframe) and the 3-D Secure / UPI pages it opens
+const cashfree = "https://sdk.cashfree.com https://*.cashfree.com";
 // Browser error reports go to the Sentry host in NEXT_PUBLIC_SENTRY_DSN (allowed only when it is set)
 const sentry = (() => {
   try {
@@ -16,16 +17,16 @@ const sentry = (() => {
 // Next.js and the theme use small inline scripts and styles, so 'unsafe-inline' stays; everything else is listed.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"} ${razorpay}`,
+  `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"} https://sdk.cashfree.com`,
   "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob: https://res.cloudinary.com ${razorpay}`,
+  `img-src 'self' data: blob: https://res.cloudinary.com ${cashfree}`,
   "media-src 'self' https://res.cloudinary.com",
   "font-src 'self' data:",
-  `connect-src 'self' ${cloudinary} ${razorpay}${sentry}${prod ? "" : " ws:"}`,
-  `frame-src ${razorpay} https://www.google.com https://maps.google.com`,
+  `connect-src 'self' ${cloudinary} ${cashfree}${sentry}${prod ? "" : " ws:"}`,
+  `frame-src ${cashfree} https://www.google.com https://maps.google.com`,
   "object-src 'none'",
   "base-uri 'self'",
-  `form-action 'self' ${razorpay}`,
+  `form-action 'self' ${cashfree}`,
   "frame-ancestors 'self'",
 ].join("; ");
 

@@ -43,7 +43,7 @@ export const DEFAULT_HOME: HomeContent = {
     "In-stock items dispatched within 48 hours",
     "Delivered across India by India Post",
     "Custom stitching to your measurements",
-    "Secure payments by Razorpay",
+    "Secure payments by Cashfree",
   ],
   promo_tiles: [
     { eyebrow: "Made to order", title: "Kids Dresses", href: "/shop/kids-dresses", image_url: categoryPhoto("kids-dresses", 1100) ?? "" },

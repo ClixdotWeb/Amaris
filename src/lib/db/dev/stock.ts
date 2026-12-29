@@ -7,8 +7,8 @@ import type { DevData } from "./store";
 
 /** Stock rules shared by orders, payments and cancellations. Run inside mutateStore(), so they can't race. */
 
-/** While a customer is paying, their items are kept for them this long (Razorpay's window closes at 15 minutes). */
-const HOLD_MS = 20 * 60_000;
+/** While a customer is paying, their items are kept for them this long (each Cashfree order expires after this long too). */
+export const HOLD_MS = 20 * 60_000;
 /** Orders never paid are closed after this long, so they don't pile up in the dashboard. */
 const EXPIRE_MS = 24 * 3_600_000;
 

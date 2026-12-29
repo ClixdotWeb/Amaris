@@ -648,8 +648,6 @@ export const extra: Pick<
             coupon_code: o.coupon_code,
             total: o.total,
             is_international: o.is_international,
-            razorpay_order_id: null,
-            razorpay_payment_id: null,
             carrier: o.is_international ? null : "India Post",
             consignment_number: null,
             dispatched_at: null,
@@ -679,9 +677,9 @@ export const extra: Pick<
         const o = d.orders.find((x) => x.id === id);
         if (!o) return { status: "not_found" };
         if (o.status !== "pending_payment") {
-          if (cod || o.razorpay_payment_id === paymentRef) return { status: "already", order: orderWithItems(d, id)! };
+          if (cod || o.gateway_payment_id === paymentRef) return { status: "already", order: orderWithItems(d, id)! };
           // Real money for an order that was cancelled, or confirmed another way: never lose track of it
-          const note = `Payment ${paymentRef} arrived when this order was already "${o.status}". Check it in Razorpay and refund it if needed.`;
+          const note = `Payment ${paymentRef} arrived when this order was already "${o.status}". Check it in the Cashfree dashboard and refund it if needed.`;
           const first = !(o.admin_notes ?? "").includes(paymentRef);
           if (first) o.admin_notes = [o.admin_notes, note].filter(Boolean).join("\n");
           return { status: "attention", order: orderWithItems(d, id)!, first };
@@ -700,7 +698,7 @@ export const extra: Pick<
         // Cash on delivery: confirmed now, the money is collected by India Post on delivery
         o.status = "paid";
         o.payment_method = cod ? "cod" : "online";
-        o.razorpay_payment_id = cod ? null : paymentRef;
+        o.gateway_payment_id = cod ? null : paymentRef;
         if (cod?.fee) {
           o.cod_fee = cod.fee;
           o.total += cod.fee;
@@ -767,16 +765,29 @@ export const extra: Pick<
         return { ok: true };
       });
     },
-    async setRazorpayOrder(id, razorpayOrderId) {
-      await mutateStore((d) => {
+    async claimGatewayOrder(id, expect) {
+      return mutateStore((d) => {
         const o = d.orders.find((x) => x.id === id);
-        if (o) o.razorpay_order_id = razorpayOrderId;
+        if (!o || o.status !== "pending_payment") return null;
+        const current = o.gateway_order_id ?? null;
+        if (current !== expect) return current ? { cfOrderId: current, isNew: false } : null;
+        // Cashfree ids: letters, digits, _ and -, 3–45 characters, unique per merchant (order number + part of our id)
+        const n = (o.gateway_order_ids?.length ?? 0) + 1;
+        const cfOrderId = `${o.order_number}_${o.id.replace(/-/g, "").slice(0, 12)}${n > 1 ? `_${n}` : ""}`;
+        o.payment_gateway = "cashfree";
+        o.gateway_order_id = cfOrderId;
+        o.gateway_order_ids = [...(o.gateway_order_ids ?? []), cfOrderId];
+        return { cfOrderId, isNew: true };
       });
     },
-    async orderByRazorpayId(rid) {
+    async orderByGatewayOrderId(cfOrderId) {
       const d = await readStore();
-      const o = d.orders.find((x) => x.razorpay_order_id === rid);
+      const o = d.orders.find((x) => x.gateway_order_ids?.includes(cfOrderId));
       return o ? orderWithItems(d, o.id) : null;
+    },
+    async pendingGatewayOrders(sinceIso) {
+      const d = await readStore();
+      return d.orders.filter((o) => o.status === "pending_payment" && o.gateway_order_ids?.length && o.created_at >= sinceIso).map((o) => orderWithItems(d, o.id)!);
     },
     async orderByNumber(number) {
       const d = await readStore();

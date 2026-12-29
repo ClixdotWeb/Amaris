@@ -170,8 +170,14 @@ export interface Order {
   shipping_fee: number;
   total: number;
   is_international: boolean;
-  razorpay_order_id: string | null;
-  razorpay_payment_id: string | null;
+  /** Online payments (Cashfree): the shop's current Cashfree order id, every attempt's id, and the paid payment's id. */
+  payment_gateway?: "cashfree";
+  gateway_order_id?: string | null;
+  gateway_order_ids?: string[];
+  gateway_payment_id?: string | null;
+  /** Legacy, read only: orders paid through Razorpay before the switch to Cashfree. */
+  razorpay_order_id?: string | null;
+  razorpay_payment_id?: string | null;
   carrier: string | null;
   consignment_number: string | null;
   dispatched_at: string | null;
@@ -180,7 +186,7 @@ export interface Order {
   admin_notes: string | null;
   /** Set when a cancelled / refunded order's stock was put back, so it only happens once. */
   stock_restored_at?: string | null;
-  /** How the customer pays: online (Razorpay) or cash on delivery */
+  /** How the customer pays: online (Cashfree; Razorpay for older orders) or cash on delivery */
   payment_method?: "online" | "cod";
   /** Cash on delivery charge (paise), included in total */
   cod_fee?: number;

@@ -1,7 +1,8 @@
 /**
  * Error monitoring (Sentry). Off unless SENTRY_DSN is set (server) / NEXT_PUBLIC_SENTRY_DSN (browser, build time).
  * Nothing personal or payment-related is ever sent: no passwords, cookies, headers, request bodies, addresses,
- * phone numbers, emails, UPI ids, card numbers or Razorpay ids. Order numbers (AMR1234) are kept, so the shop can
+ * phone numbers, emails, UPI ids, card numbers, Cashfree payment ids or sessions, or customer details. Order numbers
+ * (AMR1234) are kept, so the shop can
  * find the order. Every event goes through scrubEvent() (see src/instrumentation.ts and instrumentation-client.ts).
  */
 
@@ -9,12 +10,13 @@ type Level = "error" | "warning" | "info";
 type Json = unknown;
 
 /** Keys whose values are never sent, whatever they hold. */
-const SECRET_KEY = /pass|secret|token|cookie|auth|signature|sig$|email|phone|contact|mobile|address|line1|line2|pincode|full_?name|^name$|upi|card|cvv|vpa|razorpay|payment_id|ip_?address|^ip$|key$/i;
+const SECRET_KEY = /pass|secret|token|cookie|auth|signature|sig$|email|phone|contact|mobile|address|line1|line2|pincode|full_?name|^name$|upi|card|cvv|vpa|session|^cf_|customer|bank_ref|payment_id|payment_method|razorpay|ip_?address|^ip$|key$/i;
 
 const PATTERNS: [RegExp, string][] = [
   [/[\w.+-]+@[\w-]+(\.[\w-]+)*/g, "[email]"], // emails and UPI ids (name@okbank)
   [/([?&](key|token|k|a|restore)=)[^&#\s]*/gi, "$1[removed]"], // signed links (order keys, cart and opt-out links)
-  [/\b(pay|order|rfnd|plink|cust)_[A-Za-z0-9]{6,}\b/g, "[razorpay-id]"],
+  [/\b(pay|order|rfnd|plink|cust)_[A-Za-z0-9]{6,}\b/g, "[payment-id]"], // Razorpay-style ids in old orders' notes
+  [/\bsession_[A-Za-z0-9_-]{6,}/g, "[session]"], // Cashfree payment_session_id
 ];
 /** Phone and card numbers: 10 or more digits, spaces or dashes allowed between them (dates and order numbers stay). */
 const LONG_NUMBER = /\+?\d[\d\s-]{8,}\d/g;

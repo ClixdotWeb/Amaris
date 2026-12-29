@@ -7,6 +7,7 @@ import { formatDate, formatINR } from "@/lib/format";
 import { itemOptions } from "./templates/email";
 import type { OrderWithItems } from "@/types";
 import { salesAt } from "@/lib/admin/orderStatus";
+import { paymentRefOf } from "@/lib/paymentRef";
 
 /*
  * The invoice attached to the confirmation email (same figures as /order/invoice). The PDF's built-in fonts only have
@@ -78,7 +79,7 @@ export async function invoicePdf(o: OrderWithItems): Promise<Uint8Array> {
   }
   text("Tax Invoice", R, { size: 20, f: bold, color: MAROON, right: true });
   y -= 20;
-  for (const [l, v] of [["Invoice no.", o.order_number], ["Date", formatDate(salesAt(o))], ["Payment", o.payment_method === "cod" ? "Cash on delivery" : (o.razorpay_payment_id ?? "Online")]]) {
+  for (const [l, v] of [["Invoice no.", o.order_number], ["Date", formatDate(salesAt(o))], ["Payment", o.payment_method === "cod" ? "Cash on delivery" : (paymentRefOf(o) ? `Online (${paymentRefOf(o)})` : "Online")]]) {
     text(`${l}: ${v}`, R, { right: true, color: MUTED });
     y -= 14;
   }

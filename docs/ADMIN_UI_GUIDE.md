@@ -30,7 +30,7 @@ The file marks the palette as a **placeholder until the client sends brand colou
 Other colours already in use:
 - Shadows use `rgba(43,42,44,…)`, which is `ink` (see §4).
 - The home page's burgundy banners hard-code `#d9a587`, `#f8f1ea`, `#ecc7ae`, `#e3bfa6` and `#350f10` (`src/app/(shop)/page.tsx`, `src/app/(shop)/search/page.tsx`, `src/components/home/AtelierBanner.tsx`). The admin will **not** copy these.
-- Razorpay Checkout uses `#6e1f2a` (`src/components/checkout/CheckoutForm.tsx`), which is `maroon`.
+- The Cashfree payment window keeps its own colours (it is Cashfree's page); the shop's buttons around it use `maroon` (`#6e1f2a`).
 
 **Missing for the dashboard:** a warning colour (low stock, awaiting payment, due soon), and a border dark enough for form controls (see §8).
 

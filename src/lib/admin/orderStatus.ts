@@ -2,7 +2,7 @@ import type { Order, OrderStatus } from "@/types";
 
 /**
  * Which status an order may move to from each status. Checked on the server for every change.
- * Payment is confirmed only by Razorpay (verify route / webhook), so nobody can mark an order paid by hand.
+ * Payment is confirmed only by Cashfree (checked on the server), so nobody can mark an order paid by hand.
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending_payment: ["cancelled"],
