@@ -1,7 +1,8 @@
 # Amaris Boutique – Pre-launch Audit (full report)
 
 **Last updated:** 29 December 2026
-**Code:** branch `launch-fixes` (14 commits on top of `production-ready` / `1fad312`, which is what is live). Not merged, not deployed.
+**Code:** branch `cashfree` = `launch-fixes` (15 commits) + the switch from Razorpay to **Cashfree** (on top of `production-ready` / `1fad312`, which is what is live). Not merged, not deployed.
+**Cashfree guide (sandbox testing, going live):** [`docs/CASHFREE.md`](docs/CASHFREE.md)
 **Deploy steps:** [`docs/RELEASE.md`](docs/RELEASE.md)
 
 **How it was checked:**
@@ -12,20 +13,20 @@
 
 **Safety:**
 - No live keys and no production data were used, and no email or WhatsApp was sent.
-- Razorpay and Sentry were replaced by local stand-ins.
+- Cashfree (and before it Razorpay) and Sentry were replaced by local stand-ins; no Cashfree key exists or was used.
 - Local test data was restored afterwards.
 
 ---
 
 ## 1. Verdict
 
-**Code: SAFE TO MERGE.** Every fix was written test-first. All tests pass on both stores, the build passes, and old and new versions work together on PostgreSQL 17. A rollback needs no data change.
+**Code: SAFE TO MERGE** (including the Cashfree switch, section 6b: 32 Cashfree tests on both stores, 6 browsers; a real sandbox payment still needs sandbox keys). Every fix was written test-first. All tests pass on both stores, the build passes, and old and new versions work together on PostgreSQL 17. A rollback needs no data change.
 
 **Launch: NOT YET.** These are not code problems:
 
 | # | Blocker | Who |
 |---|---|---|
-| C-1 | No payment method live: Razorpay account, KYC and keys; COD decision | Client + you |
+| C-1 | No payment method live: Cashfree account, KYC, domain whitelisting and keys; COD decision | Client + you |
 | H-3 | Placeholder prices and stock in the catalogue | Client |
 | H-4 | Database backups not confirmed; no test restore yet | You (Coolify) |
 | H-5 | "Tax Invoice" has no GST breakup; invoice numbering (M-5) | Accountant |
@@ -42,7 +43,7 @@
 | ORM / migrations | None: custom store, upgrades in `upgrade()`, `STORE_SCHEMA = 3` (unchanged) | `src/lib/db/dev/store.ts` |
 | Auth | Customers: scrypt, signed cookie, 30 days, tied to the password. Admins: signed cookie, 12 h, tied to the password | `src/lib/auth.ts`, `src/lib/admin/*` |
 | Roles | Customer, and admin (one level: every admin can do everything) | `src/lib/admin/guard.ts` |
-| Payments | Razorpay (order, browser verify, webhook `payment.captured` / `payment.failed`) and COD. **No keys set** | `src/lib/razorpay.ts`, `src/app/(shop)/checkout/pay/actions.ts` |
+| Payments | **Cashfree** (official SDK `cashfree-pg` 6.0.6, API 2026-01-01; browser JS SDK popup; webhook; 5-minute re-check) and COD. **No keys set**. Razorpay removed; old Razorpay-paid orders stay readable | `src/lib/cashfree.ts`, `src/lib/payments.ts`, `src/app/api/webhooks/cashfree/route.ts` |
 | Email | SMTP (Brevo, live and tested) or Resend; queue with retries | `src/lib/notifications/` |
 | WhatsApp | Meta Cloud API, built but switched off | `src/lib/notifications/providers/whatsapp.ts` |
 | Images | Cloudinary, signed uploads checked on the server | `src/lib/admin/cloudinary.ts` |
@@ -58,9 +59,9 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 
 | ID | Sev. | Problem | Status | Commit / evidence |
 |---|---|---|---|---|
-| C-1 | CRITICAL | No live payment method | **OPEN**: needs Razorpay keys / COD decision | – |
+| C-1 | CRITICAL | No live payment method | **OPEN**: needs Cashfree keys (sandbox → production) / COD decision | – |
 | H-1 | HIGH | A reused unpaid order skipped stock and coupon holds | **FIXED** | `976230a`: 4 tests, file store + PG17, parallel |
-| H-2 | HIGH | No coupon or stock check before online payment | **FIXED** (stock had the same gap) | `42e72ce`: 5 tests, Razorpay mocked |
+| H-2 | HIGH | No coupon or stock check before online payment | **FIXED** (stock had the same gap) | `42e72ce`: 5 tests; re-run with Cashfree mocked |
 | R-1 | HIGH | *(found in review)* An unpaid order could hold stock or a coupon **for ever** by re-opening payment | **FIXED**: holds restart only within 40 min of placing (≈1 h max) | `814ffde`: 3 tests, file store + PG17 |
 | R-2 | HIGH | *(found in review)* After logout, the next person in the same tab saw the previous customer's checkout details; a new login even showed the old email | **FIXED**: details tagged with their owner and cleared on logout | `d605763`: browser test failed before, passes after |
 | H-3 | HIGH | Placeholder prices and stock | **OPEN** (client data) | – |
@@ -109,7 +110,7 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 
 **Checked and correct:**
 - **Another customer's order:** never handed to someone else. Reuse needs this browser's signed orders cookie, or the page's random 128-bit attempt id, **plus** the same email and the same checkout fingerprint.
-- **Late payments:** if money arrives after the hold ended, or the order was cancelled, the order is kept or noted, the shop is alerted to refund in Razorpay, and Sentry gets a report.
+- **Late payments:** if money arrives after the hold ended, or the order was cancelled, the order is kept or noted, the shop is alerted to refund in the payment dashboary, and Sentry gets a report.
 - **Webhook idempotency:** a payment reported twice changes nothing (existing tests).
 - **Admin password change:**
   - needs the current password; 5 wrong tries per 15 minutes;
@@ -147,10 +148,11 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 - Without them, nothing is loaded or sent. The browser bundle is unchanged (103 kB) and the middleware too (35 kB).
 
 **What gets reported:**
-- Razorpay or WhatsApp webhooks with a bad signature;
+- Cashfree or WhatsApp webhooks with a bad signature;
 - failed payments (by order number only);
 - payment amount not matching the order;
-- a Razorpay order that couldn't be created;
+- a Cashfree order that couldn't be created, or Cashfree being unreachable when checking a payment;
+- a Cashfree payment whose amount, currency or order doesn't match;
 - money arriving for a closed order;
 - an order paid without enough stock, or over its coupon limit;
 - emails or WhatsApp messages that finally failed, and WhatsApp messages Meta couldn't deliver;
@@ -159,12 +161,45 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 
 **What is never sent:**
 - Sentry 11 collects personal data by default; every category is switched off: user info, cookies, headers, bodies, query strings, local variables, database data.
-- Every event is cleaned again: emails, UPI ids, phone and card numbers, Razorpay ids, signed links.
+- Every event is cleaned again: emails, UPI ids, phone and card numbers, Cashfree payment sessions and `cf_*` fields, customer details, signed links.
 - Order numbers (AMR…) stay, so the shop can find the order.
 
 **Proof:** the built app sent a real report to a local stand-in for Sentry. The report arrived, and none of the email, the two cookies, the order key, the phone number or the payment id in that request was in it.
 
 **CSP:** the Sentry host is allowed only when the browser DSN is set.
+
+---
+
+## 6b. Payments: Cashfree (replaces Razorpay)
+
+**What changed:** Razorpay's code, package, routes (`/api/webhooks/razorpay`, `/api/checkout/verify`), environment names, CSP hosts and texts are removed. Cashfree is built in its place, following Cashfree's documentation (read 29 December 2026) and the official SDKs.
+
+| Requirement | How it is met | Tested |
+|---|---|---|
+| Keys | `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY` (server only), `CASHFREE_ENV` = sandbox \| production; anything else → no online payment | yes |
+| Official SDK | `cashfree-pg` 6.0.6 (API 2026-01-01). **Its built-in error analytics is ON by default and sends errors to Cashfree's Sentry**: switched off | yes |
+| Amounts | Our paise → Cashfree rupees (2 decimals) and back with `toRupees` / `toPaise`; round trips exact | yes (8 values + float noise) |
+| Order created on the server from the saved total | `startOnlinePayment`; the browser sends no amount | yes |
+| Checkout | Cashfree JS SDK popup with `payment_session_id`; the result is always re-checked on the server | script + CSP checked in Chrome; popup needs sandbox keys |
+| Paid only when real | Cashfree Get Order = **PAID** + id + shop order tag + amount + INR match + a SUCCESS payment of that amount | wrong amount, wrong currency, other order, signed-but-unpaid: all refused |
+| Webhook signature | Base64 HMAC-SHA256 of timestamp + **raw** body with the secret key, constant-time compare, before parsing (the SDK's own check uses `===`) | wrong signature, changed body, missing headers, 170.00 vs 170 |
+| Duplicate / late / parallel / out-of-order events | Webhook only names the order; the state is asked of Cashfree; payOrder is idempotent | 3 webhooks + return + re-check in parallel → paid once, stock taken once |
+| A failed event never undoes a paid order | Failed / dropped only note an order still waiting for payment | yes |
+| No webhook at all | Every 5 minutes unpaid orders with a Cashfree attempt are re-checked | yes |
+| One Cashfree order per attempt, no double charge | ACTIVE reused (also by parallel presses: 3 at once → 1 Cashfree order); a new attempt only after EXPIRED / TERMINATED; COD first terminates any open attempt; a second payment on another attempt is flagged for refund | yes |
+| Expiry = 20-minute hold | `order_expiry_time` = now + 20 min (dashboard minimum 5 min per docs) | yes |
+| H-1, H-2, M-1, R-1 | Unchanged; the H-2 tests re-run against the Cashfree fake | yes |
+| Cashfree down | Starting: clear message, nothing created, next try works; webhook: 500 so Cashfree retries; re-check: counts it and moves on | yes |
+| Old orders | Razorpay-paid orders keep `razorpay_*` fields (read only) and show as Razorpay | yes |
+| Sentry | Cashfree sessions, `cf_*` fields, customer details never sent | yes |
+
+**Found and fixed during this work:** switching to cash on delivery after opening the Cashfree window could have let a customer pay twice (online and COD). COD now terminates any open Cashfree order first. If Cashfree can't be reached, COD waits; if the order was already paid online, it is confirmed as online. 3 tests: they failed first, then passed.
+
+**Decisions to know:**
+- Cashfree's docs don't say how to get a new payment session for the same order, so an expired attempt is replaced by a new Cashfree order (`…_2`) only once the old one can no longer be paid.
+- Docs say an EXPIRED order can still turn PAID if a payment started in time; that is caught as a second payment and flagged for refund.
+- The CSP allows `sdk.cashfree.com` and `*.cashfree.com`. The docs list no CSP domains, so the exact popup hosts need a sandbox run to confirm.
+- Rolling back to a version before this change can't record Cashfree payments: see `docs/RELEASE.md` §6.
 
 ---
 
@@ -177,7 +212,7 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 | Product page (sizes, colours, metres, stitching, measurements, size chart, reviews) | Complete |
 | Cart (today's prices), coupon preview | Complete |
 | Checkout (Back keeps details, double click = one order, server re-pricing) | Complete, tested |
-| Online payment (Razorpay) | Built and tested with a mock; **needs keys** |
+| Online payment (Cashfree) | Built; tested with an in-memory Cashfree (32 tests, both stores); Cashfree's script checked in the browser; **needs sandbox keys** for a real test |
 | Cash on delivery | Complete: 11/11 browser checks; **off** in settings |
 | Order success, invoice, tracking | Complete; invoice lacks GST breakup (H-5) |
 | Accounts (sign-up, login, logout, reset, verify, addresses, orders) | Complete |
@@ -195,13 +230,14 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 | `tsc` | 0 errors |
 | lint | 0 errors, 47 warnings |
 | `check:admin` | pass |
-| Unit tests, file store | **102 passed**, 4 skipped (Postgres-only) |
-| PostgreSQL 17.12, each file on a fresh database | remediation 35, queue 4, admin-password 4, indexing 5, monitoring 6, health 1: **55 passed** |
-| Old ↔ new versions on PostgreSQL 17.12 | 4/4 steps |
+| Unit tests, file store | **134 passed**, 4 skipped (Postgres-only) |
+| PostgreSQL 17.12, each file on a fresh database | **cashfree 32**, remediation 35, queue 4, admin-password 4, indexing 5, monitoring 6, health 1: **87 passed** |
+| Old ↔ new versions on PostgreSQL 17.12 | 4/4 steps (run on `launch-fixes`; not re-run after the Cashfree switch, which only adds optional order fields) |
 | Production build | pass |
-| `npm audit --omit=dev` | 1 high + 1 moderate, both postcss inside Next (M-4); Sentry added none |
-| Browser: main flow in WebKit desktop, WebKit iPhone 13, Firefox desktop, Firefox mobile | 9/9 steps each |
-| Browser: listings 32/32, COD 11/11, M-9 + L-1…L-6 7/7, privacy 2/2 | pass |
+| `npm audit --omit=dev` | 1 high + 1 moderate, both postcss inside Next (M-4); Sentry and the Cashfree SDK added none |
+| Browser (after the Cashfree switch): main flow in **Chrome desktop, Chrome Pixel 7, WebKit desktop, WebKit iPhone 13, Firefox desktop, Firefox mobile** | 9/9 steps each (test payment) |
+| Browser: COD 11/11 (with Cashfree switched on), Cashfree script loads under the CSP with no violations, webhook bad signature → 400, old Razorpay webhook → 404 | pass |
+| Browser (earlier rounds): listings 32/32, M-9 + L-1…L-6 7/7, privacy 2/2 | pass |
 
 **Note:** `tests/notifications.test.ts` reads the file store's JSON directly, so it runs on the file store only (the Postgres queue has its own tests).
 
@@ -211,7 +247,7 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 
 | Not tested | Needed |
 |---|---|
-| Real Razorpay (pay, fail, cancel, webhook) | Razorpay test keys + webhook secret |
+| A real Cashfree sandbox payment (popup, success, failure, cancel, real webhook delivery, the frame/redirect hosts the popup uses) | Cashfree **sandbox** App ID + Secret Key, and the webhook set up (docs/CASHFREE.md) |
 | Sentry's own dashboard | A Sentry project DSN |
 | WhatsApp messages | Meta Business setup + approved templates |
 | Each email per event in a real inbox (only the test email checked) | OK to send test orders to a chosen mailbox |
@@ -225,7 +261,7 @@ Severity: CRITICAL (money loss, data leak, checkout broken) · HIGH · MEDIUM ·
 
 - [ ] Merge `launch-fixes`, deploy as in `docs/RELEASE.md` (backup first)
 - [ ] All admins sign in again; change the bootstrap admin password
-- [ ] Razorpay: test keys → full test payment → live keys + webhook
+- [ ] Cashfree: sandbox keys → test payments (docs/CASHFREE.md §4) → KYC + domain whitelisting → production keys + webhook
 - [ ] COD on or off (and fee / limit)
 - [ ] Real prices, sale prices, stock
 - [ ] Daily database backups off the server + one test restore

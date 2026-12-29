@@ -1,4 +1,4 @@
-# Release: `launch-fixes` → live (Coolify)
+# Release: `cashfree` → live (Coolify)
 
 Do these steps in order. Live today runs commit `1fad312`. The database needs **no migration**: the data format (`STORE_SCHEMA = 3`) is unchanged, and the new order fields are optional.
 
@@ -19,7 +19,7 @@ Do these steps in order. Live today runs commit `1fad312`. The database needs **
 
 ```
 git checkout main
-git merge --ff-only launch-fixes      # or open a pull request and merge it
+git merge --ff-only cashfree          # contains launch-fixes too; or open a pull request and merge it
 git push origin main
 ```
 
@@ -47,10 +47,11 @@ git push origin main
 - Until then, the sslip address answers `noindex` and robots.txt `Disallow: /`, on purpose.
 - Only that exact host is indexed. Redirect `www.<domain>` to `<domain>` in Coolify.
 
-**Razorpay**, when the account is ready:
-- `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`: test keys first, then live keys.
-- `RAZORPAY_WEBHOOK_SECRET`.
-- Webhook URL `https://<domain>/api/webhooks/razorpay`, events `payment.captured` and `payment.failed`.
+**Cashfree** (full guide: [`docs/CASHFREE.md`](CASHFREE.md)):
+- `CASHFREE_APP_ID` and `CASHFREE_SECRET_KEY`: runtime, never build variables.
+- `CASHFREE_ENV`: `sandbox` with sandbox keys, `production` with live keys. Empty or anything else = online payment off (COD still works).
+- Webhook (Cashfree dashboard → Developers → Webhooks): `https://<domain>/api/webhooks/cashfree`, events **Success Payment**, **Failed Payment**, **User Dropped Payment**. Signed with the same secret key; there is no extra webhook secret.
+- **Remove** the old `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` from Coolify, if they were ever added. They are no longer read.
 
 ## 4. Deploy
 
@@ -72,21 +73,23 @@ git push origin main
 | 8 | Press "Continue to payment" again with nothing changed | **Same order number** as before |
 | 9 | Log out → open checkout | Form is empty (no previous details) |
 | 10 | Admin → Notifications → Send test email | Arrives |
-| 11 | If `SENTRY_DSN` is set: send a POST to `/api/webhooks/razorpay` with header `x-razorpay-signature: x` | 400, and a "bad signature" warning in Sentry with no email or cookie in it |
-| 12 | With Razorpay test keys: one full test payment | Order paid, confirmation email, webhook seen in Razorpay |
+| 11 | Send a POST to `/api/webhooks/cashfree` with headers `x-webhook-signature: x` and `x-webhook-timestamp: 1` | 400 (and, if `SENTRY_DSN` is set, a "bad signature" warning in Sentry with no email or cookie in it) |
+| 12 | With Cashfree **sandbox** keys: pay `testsuccess@gocash`, fail `testfailure@gocash`, close the window once | Paid / unpaid + "try again" / unpaid; Admin shows each; webhook deliveries are "200" in Cashfree's dashboard |
+| 13 | Pay online, close the tab before it returns | Order shows Paid within about 5 minutes (webhook or re-check) |
 
 Unpaid test orders close by themselves after 24 hours. Cancel paid test orders in Admin → Orders.
 
 ## 6. Rollback (if something is wrong)
 
-1. Coolify → the app → **Deployments** → the `1fad312` deployment → **Redeploy**. Or check out `1fad312` and push it to `main`.
+1. Coolify → the app → **Deployments** → the previous deployment → **Redeploy**. Or check out that commit and push it to `main`.
+   - **Before rolling back past the Cashfree change, check the Cashfree dashboard for payments.** The older versions only know Razorpay, so they can't record a Cashfree payment that arrives after the rollback. For any Cashfree payment on an unpaid order, either redeploy the Cashfree version again (its 5-minute re-check confirms the order) or confirm and refund by hand.
 2. **The data stays as it is: do not restore the backup for a code rollback.** Tested on PostgreSQL 17: the old version reads and updates orders made by the new one and keeps their new fields.
 3. Admins sign in again (old-style sessions).
 4. Restore the database backup **only** if data itself was damaged. Everything written after the backup (orders, customers) is then lost, so export or note those orders first.
 
 ## 7. After the release
 
-- [ ] Razorpay: test keys → test payment → live keys → webhook
+- [ ] Cashfree: sandbox keys → test payments (docs/CASHFREE.md §4) → KYC + domain whitelisting → production keys + webhook
 - [ ] Real prices, sale prices and stock for every product
 - [ ] Scheduled database backups (daily, off the server), and one test restore
 - [ ] Domain, then `NEXT_PUBLIC_SITE_URL`, then redeploy, then Brevo domain sender `orders@<domain>`
