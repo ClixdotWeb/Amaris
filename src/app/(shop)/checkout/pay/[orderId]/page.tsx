@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { getOrder } from "@/lib/data/orders";
 import { TEST_PAYMENTS } from "@/lib/data/mode";
-import { cashfreeConfigured } from "@/lib/cashfree";
+import { cashfreeConfig, cashfreeConfigured } from "@/lib/cashfree";
 import { confirmFromCashfree } from "@/lib/payments";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { CheckoutSteps } from "@/components/checkout/CheckoutSteps";
@@ -34,6 +34,14 @@ export default async function PaymentPage({ params, searchParams }: { params: Pr
       <PageHeader title="Payment" crumb="Checkout" />
       <div className="container-x py-12">
         <CheckoutSteps current={3} buyNow={buyNow} />
+        {(() => {
+          const c = cashfreeConfig();
+          return c.ok && c.env === "sandbox" ? (
+            <p role="note" className="mx-auto mt-6 max-w-2xl border border-gold/60 bg-gold-light/30 p-3 text-center text-sm">
+              Test mode: online payments on this site are tests and no real money is taken. Please contact the shop to pay for a real order.
+            </p>
+          ) : null;
+        })()}
         <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_420px] lg:gap-12">
           <PaymentForm orderId={order.id} orderKey={key} total={order.total} buyNow={buyNow} online={cashfreeConfigured() ? "cashfree" : TEST_PAYMENTS ? "test" : null} cod={cod.ok ? { fee: settings.cod_fee ?? 0 } : null} />
           <aside className="h-fit lg:sticky lg:top-32">

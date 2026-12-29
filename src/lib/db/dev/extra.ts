@@ -765,7 +765,7 @@ export const extra: Pick<
         return { ok: true };
       });
     },
-    async claimGatewayOrder(id, expect) {
+    async claimGatewayOrder(id, expect, env) {
       return mutateStore((d) => {
         const o = d.orders.find((x) => x.id === id);
         if (!o || o.status !== "pending_payment") return null;
@@ -775,6 +775,7 @@ export const extra: Pick<
         const n = (o.gateway_order_ids?.length ?? 0) + 1;
         const cfOrderId = `${o.order_number}_${o.id.replace(/-/g, "").slice(0, 12)}${n > 1 ? `_${n}` : ""}`;
         o.payment_gateway = "cashfree";
+        if (env) o.gateway_env = env;
         o.gateway_order_id = cfOrderId;
         o.gateway_order_ids = [...(o.gateway_order_ids ?? []), cfOrderId];
         return { cfOrderId, isNew: true };

@@ -66,6 +66,7 @@ import { mutateStore, readStore } from "@/lib/db/store";
 import { settleNotifications } from "@/lib/notifications";
 import { orderKey } from "@/lib/customer/tokens";
 import { cashfreeConfig, toPaise, toRupees, verifyCashfreeWebhook } from "@/lib/cashfree";
+import { isTestPayment } from "@/lib/paymentRef";
 import { confirmFromCashfree, reconcilePendingPayments } from "@/lib/payments";
 import { checkOnlinePayment, placeCodOrder, startOnlinePayment } from "@/app/(shop)/checkout/pay/actions";
 import { POST as webhookPost } from "@/app/api/webhooks/cashfree/route";
@@ -188,6 +189,37 @@ describe("configuration", () => {
     const o = await newOrder();
     expect((await start(o.id)).payment?.mode).toBe("production");
     expect(cf.env.at(-1)).toBe("PRODUCTION");
+  });
+});
+
+describe("sandbox payments are marked as tests", () => {
+  it("an order paid with CASHFREE_ENV=sandbox is a TEST payment (no real money)", async () => {
+    const o = await newOrder();
+    await start(o.id);
+    const cfId = (await order(o.id)).gateway_order_id!;
+    pay(cfId);
+    await webhook("PAYMENT_SUCCESS_WEBHOOK", cfId);
+    const paid = await order(o.id);
+    expect(paid.status).toBe("paid");
+    expect(paid.gateway_env).toBe("sandbox");
+    expect(isTestPayment(paid)).toBe(true);
+  });
+
+  it("an order paid with CASHFREE_ENV=production is a real payment", async () => {
+    process.env.CASHFREE_ENV = "production";
+    const o = await newOrder();
+    await start(o.id);
+    const cfId = (await order(o.id)).gateway_order_id!;
+    pay(cfId);
+    await webhook("PAYMENT_SUCCESS_WEBHOOK", cfId);
+    const paid = await order(o.id);
+    expect(paid.gateway_env).toBe("production");
+    expect(isTestPayment(paid)).toBe(false);
+  });
+
+  it("cash on delivery and old orders are never TEST payments", () => {
+    expect(isTestPayment({ payment_method: "cod", gateway_env: "sandbox" })).toBe(false);
+    expect(isTestPayment({ payment_method: "online" })).toBe(false);
   });
 });
 

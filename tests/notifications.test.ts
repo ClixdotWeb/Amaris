@@ -746,7 +746,7 @@ describe("test button and templates", () => {
     expect(param("")).toBe("-");
   });
   it("the code and docs/WHATSAPP_TEMPLATES.md agree on names and variables", async () => {
-    const doc = fs.readFileSync(process.env.PROJECT_ROOT + "/docs/WHATSAPP_TEMPLATES.md", "utf8");
+    const doc = fs.readFileSync(process.env.PROJECT_ROOT + "/docs/WHATSAPP_TEMPLATES.md", "utf8").replace(/\r\n/g, "\n"); // Windows checkouts
     const o = { ...(await db.orders.get((await makeOrder()).id))!, consignment_number: "EL1" };
     const all = [
       wa.orderPaid(o, "l"), wa.codConfirm(o), wa.paymentFailed(o, "l"), wa.shipped(o, "l"), wa.outForDelivery(o), wa.delivered(o, "l"), wa.cancelled(o, "n"),

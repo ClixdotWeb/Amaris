@@ -175,6 +175,8 @@ export interface Order {
   gateway_order_id?: string | null;
   gateway_order_ids?: string[];
   gateway_payment_id?: string | null;
+  /** Cashfree environment of the latest attempt. "sandbox" = a TEST payment: no real money (see isTestPayment). */
+  gateway_env?: "sandbox" | "production";
   /** Legacy, read only: orders paid through Razorpay before the switch to Cashfree. */
   razorpay_order_id?: string | null;
   razorpay_payment_id?: string | null;

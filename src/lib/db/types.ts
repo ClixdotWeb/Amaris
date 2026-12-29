@@ -411,7 +411,7 @@ export interface AdminDb {
      * none yet), a new attempt id is made and recorded; if another request already changed it, that one is returned
      * (isNew false), so parallel requests share one Cashfree order. null when the order is not waiting for payment.
      */
-    claimGatewayOrder(id: string, expect: string | null): Promise<{ cfOrderId: string; isNew: boolean } | null>;
+    claimGatewayOrder(id: string, expect: string | null, env?: "sandbox" | "production"): Promise<{ cfOrderId: string; isNew: boolean } | null>;
     /** The order one of whose Cashfree attempts has this id. */
     orderByGatewayOrderId(cfOrderId: string): Promise<OrderWithItems | null>;
     /** Unpaid orders with a Cashfree attempt, placed since this time (for the re-check when no webhook arrives). */

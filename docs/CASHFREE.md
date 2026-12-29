@@ -49,6 +49,8 @@ Place an order on the site, choose **Pay online**, and in Cashfree's window use 
 
 The test card list doesn't say which cards succeed or fail; use the UPI IDs for a sure failure.
 
+**While `CASHFREE_ENV=sandbox`:** every admin page shows an amber "Cashfree is in SANDBOX (test) mode" warning, the pay page tells customers that online payments are tests, and each order paid in sandbox has a red **TEST – no money** label in Orders, on the order page and in Dispatch. Never dispatch those orders. The label stays on the order after you switch to production, so old test orders remain recognisable.
+
 ## 5. Removing test orders and restoring stock
 
 Do this in the shop admin, not in the database.

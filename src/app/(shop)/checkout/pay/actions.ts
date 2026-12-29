@@ -122,7 +122,7 @@ export async function startOnlinePayment(orderId: string, key?: string): Promise
         }
         // EXPIRED or TERMINATED: nothing can be paid on it any more, so a new attempt is safe
       }
-      const claim = await db.shop.claimGatewayOrder(order.id, current);
+      const claim = await db.shop.claimGatewayOrder(order.id, current, cfg.env);
       if (!claim) {
         const now = await db.orders.get(order.id);
         return now && now.status !== "cancelled" ? { paid: true } : { error: CLOSED };

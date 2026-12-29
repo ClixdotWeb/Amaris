@@ -41,6 +41,7 @@ git push origin main
 | `SENTRY_DSN` | runtime | Server error reports (payments, webhooks, failed messages, health) |
 | `NEXT_PUBLIC_SENTRY_DSN` | **build variable** | Browser error reports. Changing it needs a rebuild |
 | `SENTRY_ENVIRONMENT` | runtime | E.g. `production` |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | build variable (optional) | Same name for browser reports. Empty = `production` |
 
 **When the real domain arrives:**
 - Set `NEXT_PUBLIC_SITE_URL=https://<domain>` (build variable) and **redeploy**, so it is rebuilt.

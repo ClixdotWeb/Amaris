@@ -15,6 +15,7 @@ import { ConfirmCodButton, OutForDeliveryButton } from "../OrderQuickActions";
 import { NotificationLog } from "@/components/admin/NotificationLog";
 import { notifyStore } from "@/lib/notifications/store";
 import { gatewayOf, paymentRefOf } from "@/lib/paymentRef";
+import { isTestPayment } from "@/lib/paymentRef";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const order = await db.orders.get((await params).id);
@@ -39,6 +40,7 @@ export default async function AdminOrderPage({ params }: { params: Promise<{ id:
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
             <OrderStatusLabel status={order.status} />
+            {isTestPayment(order) && <Badge tone="danger">TEST payment (Cashfree sandbox): no money received, don&apos;t dispatch</Badge>}
             <span>Placed {placed}</span>
             {madeToOrder ? <Badge tone="gold">45–60 days</Badge> : <Badge>48 hours</Badge>}
             {order.cod_confirmation && (

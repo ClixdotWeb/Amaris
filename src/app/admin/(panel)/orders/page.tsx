@@ -8,6 +8,7 @@ import { Badge, EmptyState, FilterPills, PageHeader, Section } from "@/component
 import { formatDate, formatINR } from "@/lib/format";
 import type { OrderStatus, OrderWithItems } from "@/types";
 import { salesAt } from "@/lib/admin/orderStatus";
+import { isTestPayment } from "@/lib/paymentRef";
 
 export const metadata = { title: "Orders" };
 
@@ -69,6 +70,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
                   <OrderPhotos items={o.items} />
                   <span className="min-w-0">
                     <span className="block font-medium text-maroon underline-offset-4 group-hover/o:underline">{o.order_number}</span>
+                    {isTestPayment(o) && <Badge tone="danger">TEST – no money</Badge>}
                     <span className="mt-0.5 block text-xs text-muted">{formatDate(salesAt(o))}</span>
                   </span>
                 </Link>
