@@ -4,6 +4,7 @@ import {
   Bell,
   Boxes,
   ChartColumn,
+  CirclePlay,
   Layers,
   LayoutDashboard,
   LayoutTemplate,
@@ -82,6 +83,10 @@ export const adminNav: { group?: string; items: AdminNavItem[] }[] = [
       { href: "/admin/notifications", label: "Notifications", icon: Bell },
       { href: "/admin/users", label: "Admins", icon: UserCog },
     ],
+  },
+  {
+    group: "Help",
+    items: [{ href: "/admin/tutorial", label: "Tutorial", icon: CirclePlay }],
   },
 ];
 
